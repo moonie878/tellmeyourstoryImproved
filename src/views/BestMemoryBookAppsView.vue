@@ -380,7 +380,7 @@ useSeo({
       {
         '@type': 'Article',
         headline: 'The best memory book apps in the UK, compared honestly for 2026',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk/my-story' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: { '@id': 'https://tellmeyourstory.uk/#organization' },
         dateModified: '2026-09-18',
       },

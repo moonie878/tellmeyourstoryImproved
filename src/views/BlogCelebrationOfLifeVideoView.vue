@@ -257,7 +257,7 @@ useSeo({
         '@type': 'Article',
         headline: 'How to Create a Celebration of Life Video',
         description: 'A complete guide to creating a celebration of life video — what to include, how to make it personal and joyful, and how to show it at the gathering.',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: {
           '@type': 'Organization',
           name: 'Tell Me Your Story',

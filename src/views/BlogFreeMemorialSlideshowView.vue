@@ -227,7 +227,7 @@ useSeo({
         '@type': 'Article',
         headline: 'Free Memorial Slideshow Maker UK',
         description: 'Create a beautiful memorial slideshow for a funeral or celebration of life. Free to preview, £19.99 to download.',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: {
           '@type': 'Organization',
           name: 'Tell Me Your Story',

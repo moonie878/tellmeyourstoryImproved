@@ -237,7 +237,7 @@ useSeo({
         '@type': 'Article',
         headline: 'Funeral Slideshow Ideas — What to Include and How to Make It Personal',
         description: 'Practical ideas for creating a funeral slideshow that truly honours a life — photos, music, words, structure, and how to show it at the service.',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: {
           '@type': 'Organization',
           name: 'Tell Me Your Story',

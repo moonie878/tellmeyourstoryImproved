@@ -202,8 +202,9 @@ useSeo({
         description: 'The questions most families never think to ask — until it\'s too late. 100 meaningful questions to ask your parents or grandparents, across 10 chapters of their life.',
         author: {
           '@type': 'Person',
-          name: 'Mark',
-          url: 'https://tellmeyourstory.uk',
+          '@id': 'https://tellmeyourstory.uk/my-story#mark',
+          name: 'Mark Griffiths',
+          url: 'https://tellmeyourstory.uk/my-story',
         },
         publisher: {
           '@type': 'Organization',

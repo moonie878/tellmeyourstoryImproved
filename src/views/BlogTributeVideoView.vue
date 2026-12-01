@@ -342,7 +342,7 @@ useSeo({
         '@type': 'Article',
         headline: 'How to Make a Memorial Tribute Video for a Funeral',
         description: 'A step-by-step guide to creating a beautiful memorial tribute video for a funeral or celebration of life.',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: {
           '@type': 'Organization',
           name: 'Tell Me Your Story',

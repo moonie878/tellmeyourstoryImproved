@@ -321,7 +321,7 @@ useSeo({
         '@type': 'Article',
         headline: 'How to Record Your Parent\'s Life Story',
         description: 'A practical guide to capturing your parent\'s memories — what equipment you need, how to get them talking, and how to turn recordings into a lasting keepsake.',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: {
           '@type': 'Organization',
           name: 'Tell Me Your Story',

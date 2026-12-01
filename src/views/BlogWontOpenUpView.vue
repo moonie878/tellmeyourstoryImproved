@@ -384,7 +384,7 @@ useSeo({
         '@type': 'Article',
         headline: 'What to Do When a Parent Won\'t Open Up',
         description: 'Most parents don\'t volunteer their stories. Here are 12 practical approaches to gently unlock even the most private parent — without pressure or awkwardness.',
-        author: { '@type': 'Person', name: 'Mark', url: 'https://tellmeyourstory.uk' },
+        author: { '@type': 'Person', '@id': 'https://tellmeyourstory.uk/my-story#mark', name: 'Mark Griffiths', url: 'https://tellmeyourstory.uk/my-story' },
         publisher: {
           '@type': 'Organization',
           name: 'Tell Me Your Story',

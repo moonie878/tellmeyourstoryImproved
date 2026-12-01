@@ -116,11 +116,12 @@ export function authorPersonSchema() {
   return {
     '@type': 'Person',
     '@id': AUTHOR_ID,
-    name: 'Mark',
+    name: 'Mark Griffiths',
     jobTitle: 'Founder',
     url: `${SITE_URL}/my-story`,
     worksFor: { '@id': ORGANIZATION_ID },
     homeLocation: { '@type': 'Place', name: 'Southampton, UK' },
+    sameAs: ['https://www.linkedin.com/in/mark-griffiths-10b1582a1/'],
   }
 }
 
@@ -142,7 +143,7 @@ export function articleSchema(opts: {
     url,
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     inLanguage: 'en-GB',
-    author: { '@type': 'Person', '@id': AUTHOR_ID, name: 'Mark', url: `${SITE_URL}/my-story` },
+    author: { '@type': 'Person', '@id': AUTHOR_ID, name: 'Mark Griffiths', url: `${SITE_URL}/my-story` },
     publisher: { '@id': ORGANIZATION_ID },
     image: `${SITE_URL}/images/og-cover-native.jpg`,
     ...(opts.datePublished ? { datePublished: opts.datePublished } : {}),
