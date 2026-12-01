@@ -198,11 +198,33 @@
 
       </div>
     </article>
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'What should I include in a funeral slideshow?',
+    a: 'Include 15-25 photos from across their whole life — childhood, young adulthood, family life, and recent years. Add music that was meaningful to them, a short tribute message, and their name and dates. Structure photos chronologically for the most natural emotional flow.',
+  },
+  {
+    q: 'What music should I use for a funeral slideshow?',
+    a: 'The best music is something meaningful to the person who died — a song from their era, their wedding song, or music associated with a family memory. Instrumental music works well if you\'re unsure, as it supports the photos without competing with people\'s emotions. Use one song only for most slideshows.',
+  },
+  {
+    q: 'How long should a funeral slideshow be?',
+    a: 'Most funeral slideshows run between 3 and 8 minutes. For a service, 4-5 minutes is usually ideal — long enough to tell a story, short enough to hold attention. If you\'re playing it on a loop at a wake, it can be longer.',
+  },
+  {
+    q: 'How many photos should be in a funeral slideshow?',
+    a: '15-25 photos is the sweet spot. More than 30 can feel overwhelming and repetitive. Fewer than 10 may feel too brief. Choose quality over quantity — a carefully selected set of 20 photos tells a better story than 50 random ones.',
+  },
+]
 
 useSeo({
   title: 'Funeral Slideshow Ideas — A Complete Guide (2026)',
@@ -227,43 +249,7 @@ useSeo({
         url: 'https://tellmeyourstory.uk/blog/funeral-slideshow-ideas',
         mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://tellmeyourstory.uk/blog/funeral-slideshow-ideas' },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'What should I include in a funeral slideshow?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Include 15-25 photos from across their whole life — childhood, young adulthood, family life, and recent years. Add music that was meaningful to them, a short tribute message, and their name and dates. Structure photos chronologically for the most natural emotional flow.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What music should I use for a funeral slideshow?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'The best music is something meaningful to the person who died — a song from their era, their wedding song, or music associated with a family memory. Instrumental music works well if you\'re unsure, as it supports the photos without competing with people\'s emotions. Use one song only for most slideshows.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How long should a funeral slideshow be?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Most funeral slideshows run between 3 and 8 minutes. For a service, 4-5 minutes is usually ideal — long enough to tell a story, short enough to hold attention. If you\'re playing it on a loop at a wake, it can be longer.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How many photos should be in a funeral slideshow?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: '15-25 photos is the sweet spot. More than 30 can feel overwhelming and repetitive. Fewer than 10 may feel too brief. Choose quality over quantity — a carefully selected set of 20 photos tells a better story than 50 random ones.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

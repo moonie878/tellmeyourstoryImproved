@@ -33,7 +33,7 @@
         <div class="mx-auto mt-6 max-w-xl flex flex-wrap justify-center gap-3">
           <router-link to="/questions-to-ask-elderly-parents" class="text-xs text-[#7C5C3B] underline hover:no-underline">100 questions to ask elderly parents →</router-link>
           <span class="text-xs text-stone-300">·</span>
-          <router-link to="/gift-for-someone-who-has-everything" class="text-xs text-[#7C5C3B] underline hover:no-underline">Gift for someone who has everything →</router-link>
+          <router-link to="/unique-gift-for-elderly-parents" class="text-xs text-[#7C5C3B] underline hover:no-underline">Unique gifts for elderly parents →</router-link>
         </div>
       </div>
     </section>
@@ -145,11 +145,11 @@
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Questions to Ask Elderly Parents</p>
             <p class="mt-1 text-xs text-stone-500">100 questions to draw out their stories</p>
           </router-link>
-          <router-link to="/gift-for-someone-who-has-everything" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
-            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Gift for Someone Who Has Everything</p>
-            <p class="mt-1 text-xs text-stone-500">The broader gift guide for any occasion</p>
+          <router-link to="/milestone-birthday-gift-ideas" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Milestone Birthday Gifts</p>
+            <p class="mt-1 text-xs text-stone-500">60th, 70th, 80th and 90th birthday ideas</p>
           </router-link>
-           <router-link to="/christmas-gift-ideas-for-grandparents" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+           <router-link to="/christmas-gifts-for-grandparents" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Gift for Grandparents</p>
             <p class="mt-1 text-xs text-stone-500">The most meaningful gift for grandparents</p>
           </router-link>

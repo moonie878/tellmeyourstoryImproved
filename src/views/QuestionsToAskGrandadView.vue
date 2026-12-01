@@ -123,7 +123,7 @@
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Father's Day Gift for Grandad</p>
             <p class="mt-1 text-xs text-stone-500">The gift he'll never forget</p>
           </router-link>
-          <router-link to="/how-to-capture-parents-life-story" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">How to Capture a Life Story</p>
             <p class="mt-1 text-xs text-stone-500">A practical step-by-step guide</p>
           </router-link>

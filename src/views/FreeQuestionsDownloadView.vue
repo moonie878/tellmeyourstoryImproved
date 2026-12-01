@@ -112,7 +112,7 @@
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">100 Questions for Elderly Parents</p>
             <p class="mt-1 text-xs text-stone-500">The full expanded question list</p>
           </router-link>
-          <router-link to="/how-to-capture-parents-life-story" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">How to Capture a Life Story</p>
             <p class="mt-1 text-xs text-stone-500">Tips, tools, and step-by-step guide</p>
           </router-link>

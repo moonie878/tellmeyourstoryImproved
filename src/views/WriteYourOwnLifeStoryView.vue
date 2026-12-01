@@ -132,6 +132,7 @@
 <script setup lang="ts">
 import { useSeo } from '../composables/useSeo'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
+import { faqPageSchema } from '../lib/seoSchema'
 
 const steps = [
   { title: 'Don\'t start at the beginning', desc: 'Trying to start with "I was born in..." is the fastest way to get stuck. Start with whichever memory feels most alive to you right now, wherever it falls in your life — you can reorder everything later.' },
@@ -166,19 +167,8 @@ useSeo({
   title: 'Write Your Own Life Story — A Guide for Telling It Yourself',
   description: 'Don\'t wait to be asked. A practical guide to writing your own life story, in your own words, at your own pace — with guided questions to help you start.',
   canonical: 'https://tellmeyourstory.uk/write-your-own-life-story',
-  schema: {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          { '@type': 'Question', name: 'Do I need a reason to write my own life story?', acceptedAnswer: { '@type': 'Answer', text: 'No. Many people write their story simply because they want their family to know them properly.' } },
-          { '@type': 'Question', name: 'What if I am not a confident writer?', acceptedAnswer: { '@type': 'Answer', text: 'You can speak your answers aloud instead of writing them. Honesty and specific detail matter more than polished prose.' } },
-          { '@type': 'Question', name: 'Can I write my story for myself, without sharing it?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. You can choose later whether to share it, print it, or keep it entirely private.' } },
-        ]
-      }
-    ]
-  }
+  // Built from the visible FAQs so the schema can't drift from the page.
+  schema: faqPageSchema(faqs),
 })
 </script>
 

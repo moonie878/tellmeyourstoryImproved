@@ -51,7 +51,7 @@
             <p class="text-xs font-semibold uppercase tracking-wider text-[#7C5C3B] mb-3">Why this matters</p>
             <p class="text-xs leading-6 text-stone-600">The narrative option reads beautifully, but it is a retelling. In 20 years, the printed page will be how most of the family remembers the story — the QR code helps, but only while the link still works.</p>
             <p class="mt-3 text-xs leading-6 text-stone-600">If their exact phrasing matters to you, choose Remento's word-for-word option — or use a tool where they type or speak their own words directly.</p>
-            <router-link to="/remento-alternative" class="mt-4 inline-block text-xs text-[#7C5C3B] underline hover:no-underline">See the best Remento alternatives for UK families →</router-link>
+            <a href="#compare" class="mt-4 inline-block text-xs text-[#7C5C3B] underline hover:no-underline">See how a UK alternative compares →</a>
           </div>
         </div>
       </div>
@@ -131,6 +131,56 @@
       </div>
     </section>
 
+    <!-- Comparison table (merged from /remento-alternative and /remento-vs-tellmeyourstory) -->
+    <section id="compare" class="scroll-mt-24 bg-[#F5F0E8] px-5 py-16 sm:px-8 sm:py-20">
+      <div class="mx-auto max-w-4xl">
+        <div class="text-center">
+          <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Side by side</p>
+          <h2 class="mt-3 font-display text-2xl font-bold text-stone-900 sm:text-3xl">Remento vs Tell Me Your Story</h2>
+        </div>
+
+        <!-- Scrolls sideways on small phones instead of squashing -->
+        <div class="mt-10 overflow-x-auto rounded-2xl border border-stone-200 bg-white">
+          <table class="w-full min-w-[560px] text-left text-sm">
+            <thead>
+              <tr class="border-b border-stone-200 bg-stone-50 text-xs font-semibold uppercase tracking-wider text-stone-500">
+                <th scope="col" class="px-5 py-3">Feature</th>
+                <th scope="col" class="px-5 py-3">Remento</th>
+                <th scope="col" class="px-5 py-3 text-[#7C5C3B]">Tell Me Your Story</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(row, i) in comparison"
+                :key="row.feature"
+                :class="i % 2 === 0 ? 'bg-white' : 'bg-stone-50'"
+              >
+                <th scope="row" class="px-5 py-4 align-top font-medium text-stone-700">{{ row.feature }}</th>
+                <td class="px-5 py-4 align-top text-stone-600">{{ row.them }}</td>
+                <td class="px-5 py-4 align-top font-medium" :class="row.usPositive ? 'text-green-700' : 'text-stone-700'">{{ row.us }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ (same text feeds the FAQ schema) -->
+    <section class="px-5 py-16 sm:px-8 sm:py-20">
+      <div class="mx-auto max-w-3xl">
+        <h2 class="text-center font-display text-2xl font-bold text-stone-900 sm:text-3xl">Remento questions</h2>
+        <div class="mt-8 divide-y divide-stone-200 rounded-2xl border border-stone-200">
+          <details v-for="item in faqs" :key="item.q" class="faq-item px-5 py-4 sm:px-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-stone-900 sm:text-base">
+              {{ item.q }}
+              <span class="faq-icon flex-shrink-0 text-xl leading-none text-[#7C5C3B]" aria-hidden="true">+</span>
+            </summary>
+            <p class="mt-3 text-sm leading-relaxed text-stone-600">{{ item.a }}</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
     <!-- Related pages -->
     <section class="px-5 py-12 sm:px-8">
       <div class="mx-auto max-w-3xl">
@@ -140,9 +190,9 @@
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Storyworth Review 2026</p>
             <p class="mt-1 text-xs text-stone-500">Is Storyworth worth it for UK families?</p>
           </router-link>
-          <router-link to="/remento-alternative" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
-            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Remento Alternatives</p>
-            <p class="mt-1 text-xs text-stone-500">The best UK alternatives to Remento</p>
+          <router-link to="/storyworth-vs-remento" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Storyworth vs Remento</p>
+            <p class="mt-1 text-xs text-stone-500">Email-first versus voice-first</p>
           </router-link>
           <router-link to="/life-story-questions" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">150 Life Story Questions</p>
@@ -175,11 +225,54 @@
 import { useSeo } from '../composables/useSeo'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import ComparisonLinks from '../components/seo/ComparisonLinks.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 
 /** Update whenever the Remento facts below are re-checked. */
 const CHECKED_ON = 'September 2026'
 
 const printFrom = `£${PRINTED_BOOK_FROM_PRICE.toFixed(2)}`
+
+// Merged from /remento-alternative and /remento-vs-tellmeyourstory
+// (both now 308 redirects to this page).
+const comparison = [
+  { feature: 'How you pay',             them: '$99 a year (or $12 a month) in US dollars', us: 'One-time payment in pounds, from £3.99',        usPositive: true },
+  { feature: 'Try before you pay',      them: '30-day money-back guarantee',               us: '5 questions free, no card needed',              usPositive: true },
+  { feature: 'How they answer',         them: 'Record voice or video from a link',         us: 'Type or tap the microphone — their choice',     usPositive: true },
+  { feature: 'Words in the book',       them: 'Cleaned-up transcript or AI-written story', us: 'Their own typed or spoken words',               usPositive: false },
+  { feature: 'Hearing it in the book',  them: 'QR code with each story',                   us: 'QR code beside each voice-recorded story',      usPositive: false },
+  { feature: 'Printed book',            them: '8×10 colour hardcover included',            us: `Softcover from ${printFrom} including UK delivery; hardcover available`, usPositive: false },
+  { feature: 'Extra copies',            them: '$69 each',                                  us: 'Same price as the first copy',                  usPositive: false },
+  { feature: 'Delivery to the UK',      them: 'Ships from the US; extra fee, about 3 weeks', us: 'Printed to order and delivered to UK addresses', usPositive: false },
+  { feature: 'If you stop paying',      them: 'Keep listening, reading and downloading; no new recordings', us: 'Nothing to renew',          usPositive: false },
+]
+
+// Shown on the page AND used for the FAQPage schema, so they always match.
+const faqs: Faq[] = [
+  {
+    q: 'Is Remento available in the UK?',
+    a: 'Yes. Remento accepts UK customers and ships printed books to the UK for an extra fee. It is priced in US dollars — $99 a year — and books ship from the US, typically arriving in about three weeks.',
+  },
+  {
+    q: 'What is the main difference between Remento and Tell Me Your Story?',
+    a: 'Remento is a yearly plan in US dollars where the storyteller records every answer by voice or video, and AI turns recordings into text. Tell Me Your Story is a one-time payment in pounds where the storyteller can type or speak each answer, and every recorded story gets a QR code in the printed book.',
+  },
+  {
+    q: 'Does Remento rewrite what my parent says?',
+    a: "You choose. Remento can print a cleaned-up word-for-word transcript (with the ums and ahs removed) or use AI to turn the recording into a written narrative. With Tell Me Your Story, the book uses their own typed or spoken words, and any writing help is optional.",
+  },
+  {
+    q: 'Is Tell Me Your Story cheaper than Remento?',
+    a: `For one printed book, usually. Remento is $99 a year with a colour hardcover included, plus UK shipping; extra copies are $69. Tell Me Your Story starts free, with one-time plans from £3.99 and printed softcovers from ${printFrom} including UK delivery. For several hardcover copies, compare the per-copy prices for your order.`,
+  },
+  {
+    q: 'Can my parent type answers instead of recording them?',
+    a: 'With Tell Me Your Story, yes — they can type any answer, record it by voice, or do both. Remento is built around recording each answer by voice or video; the written text is created from the recording and can be edited afterwards.',
+  },
+  {
+    q: 'What happens to my Remento stories if I do not renew?',
+    a: 'According to Remento, you can still read your stories, listen to recordings, download everything and order more copies — you just cannot record new stories until you renew.',
+  },
+]
 
 const ratings = [
   { category: 'Ease of use',          score: 5, note: 'No app, login or password — the storyteller taps a link from email or text and records.' },
@@ -219,10 +312,14 @@ const costs = [
 
 useSeo({
   title: 'Remento Review UK (2026): Pros, Cons and Real Costs',
-  description: 'An honest Remento review for UK families: how voice recording and AI writing work, what it really costs from the UK, and who it suits. Checked Oct 2026.',
+  description: 'An honest Remento review for UK families: how voice recording and AI writing work, real UK costs, and how it compares. Checked Sept 2026.',
+  schema: faqPageSchema(faqs),
 })
 </script>
 
 <style scoped>
 .font-display { font-family: 'Playfair Display', Georgia, serif; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item[open] .faq-icon { transform: rotate(45deg); }
+.faq-icon { transition: transform 0.2s; }
 </style>

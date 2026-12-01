@@ -136,8 +136,58 @@
               <li>✓ Want to pay for printing only if you decide you want a book</li>
               <li>✓ Would also like a tribute video</li>
             </ul>
-            <router-link to="/storykeeper-alternative" class="mt-4 inline-block text-xs text-[#7C5C3B] underline hover:no-underline">See how Tell Me Your Story compares →</router-link>
+            <a href="#compare" class="mt-4 inline-block text-xs text-[#7C5C3B] underline hover:no-underline">See how Tell Me Your Story compares →</a>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison table (merged from /storykeeper-alternative) -->
+    <section id="compare" class="scroll-mt-24 bg-[#F5F0E8] px-5 py-16 sm:px-8 sm:py-20">
+      <div class="mx-auto max-w-4xl">
+        <div class="text-center">
+          <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Side by side</p>
+          <h2 class="mt-3 font-display text-2xl font-bold text-stone-900 sm:text-3xl">StoryKeeper vs Tell Me Your Story</h2>
+        </div>
+
+        <!-- Scrolls sideways on small phones instead of squashing -->
+        <div class="mt-10 overflow-x-auto rounded-2xl border border-stone-200 bg-white">
+          <table class="w-full min-w-[560px] text-left text-sm">
+            <thead>
+              <tr class="border-b border-stone-200 bg-stone-50 text-xs font-semibold uppercase tracking-wider text-stone-500">
+                <th scope="col" class="px-5 py-3">Feature</th>
+                <th scope="col" class="px-5 py-3">StoryKeeper (UK)</th>
+                <th scope="col" class="px-5 py-3 text-[#7C5C3B]">Tell Me Your Story</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(row, i) in comparison"
+                :key="row.feature"
+                :class="i % 2 === 0 ? 'bg-white' : 'bg-stone-50'"
+              >
+                <th scope="row" class="px-5 py-4 align-top font-medium text-stone-700">{{ row.feature }}</th>
+                <td class="px-5 py-4 align-top text-stone-600">{{ row.them }}</td>
+                <td class="px-5 py-4 align-top font-medium" :class="row.usPositive ? 'text-green-700' : 'text-stone-700'">{{ row.us }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ (same text feeds the FAQ schema) -->
+    <section class="px-5 py-16 sm:px-8 sm:py-20">
+      <div class="mx-auto max-w-3xl">
+        <h2 class="text-center font-display text-2xl font-bold text-stone-900 sm:text-3xl">StoryKeeper questions</h2>
+        <div class="mt-8 divide-y divide-stone-200 rounded-2xl border border-stone-200">
+          <details v-for="item in faqs" :key="item.q" class="faq-item px-5 py-4 sm:px-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-stone-900 sm:text-base">
+              {{ item.q }}
+              <span class="faq-icon flex-shrink-0 text-xl leading-none text-[#7C5C3B]" aria-hidden="true">+</span>
+            </summary>
+            <p class="mt-3 text-sm leading-relaxed text-stone-600">{{ item.a }}</p>
+          </details>
         </div>
       </div>
     </section>
@@ -151,9 +201,9 @@
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">StoryKeeper vs Storyworth</p>
             <p class="mt-1 text-xs text-stone-500">One-time vs annual, side by side</p>
           </router-link>
-          <router-link to="/storykeeper-alternative" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
-            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">StoryKeeper Alternative</p>
-            <p class="mt-1 text-xs text-stone-500">Try it free before you pay</p>
+          <router-link to="/best-memory-book-apps-uk" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Best memory book apps (UK)</p>
+            <p class="mt-1 text-xs text-stone-500">Five options compared</p>
           </router-link>
           <router-link to="/life-story-questions" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">150 Life Story Questions</p>
@@ -186,11 +236,53 @@
 import { useSeo } from '../composables/useSeo'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import ComparisonLinks from '../components/seo/ComparisonLinks.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 
 /** Update whenever the StoryKeeper facts below are re-checked. */
 const CHECKED_ON = 'September 2026'
 
 const printFrom = `£${PRINTED_BOOK_FROM_PRICE.toFixed(2)}`
+
+// Merged from /storykeeper-alternative (now a 308 redirect to this page).
+const comparison = [
+  { feature: 'How you pay',             them: 'One-time, from £79',                         us: 'One-time, from £3.99',                               usPositive: true },
+  { feature: 'Try before you pay',      them: '60-day money-back guarantee',                us: '5 questions free, no card needed',                   usPositive: true },
+  { feature: 'Time limit',              them: 'None',                                       us: 'None',                                               usPositive: false },
+  { feature: 'How they answer',         them: 'Write, dictate, or record audio or video',   us: 'Type or tap the microphone',                         usPositive: false },
+  { feature: 'Phone-call recording',    them: 'On StoryKeeper Plus (£99)',                  us: 'Not available',                                      usPositive: false },
+  { feature: 'Hearing it in the book',  them: 'QR code per chapter',                        us: 'QR code beside each voice-recorded story',           usPositive: false },
+  { feature: 'Printed book',            them: 'A5 hardcover included; free UK delivery',    us: `Softcover from ${printFrom} including UK delivery; hardcover available`, usPositive: false },
+  { feature: 'Family contributors',     them: 'Unlimited on Plus; one storyteller on Classic', us: 'Invite family by link',                          usPositive: false },
+  { feature: 'Tribute video',           them: 'Not offered',                                us: 'Available',                                          usPositive: true },
+]
+
+// Shown on the page AND used for the FAQPage schema, so they always match.
+const faqs: Faq[] = [
+  {
+    q: 'How does StoryKeeper work?',
+    a: 'You pay once and the storyteller receives a prompt each week, or picks any question from the library whenever they like. They write, dictate, or record audio or video. StoryKeeper then prints the stories as an A5 hardcover, and each chapter can have a QR code that plays the original recording.',
+  },
+  {
+    q: 'Is StoryKeeper a UK company?',
+    a: 'Yes. StoryKeeper is based in London, with a UK store priced in pounds and free UK delivery.',
+  },
+  {
+    q: 'How much does StoryKeeper cost in the UK?',
+    a: 'StoryKeeper Classic is £79 with one A5 hardcover; StoryKeeper Plus is £99 with two hardcovers, unlimited contributors and phone-call recording. Both are one-time payments with no deadline and a 60-day money-back guarantee.',
+  },
+  {
+    q: 'Is StoryKeeper worth the price?',
+    a: 'For many families, yes: £79 covers a hardcover book and UK delivery, with no deadline and a money-back guarantee. It is less good value if you only want a digital keepsake, or want to try the questions properly before paying anything.',
+  },
+  {
+    q: 'Is Tell Me Your Story cheaper than StoryKeeper?',
+    a: `To start, yes — you can answer 5 questions free and one-time plans begin at £3.99. A printed softcover starts at ${printFrom} including UK delivery. If you want a hardcover included in one price, StoryKeeper's £79 plan may be better value.`,
+  },
+  {
+    q: 'Do both put their voice in the book?',
+    a: 'Yes. StoryKeeper can link each chapter to the original audio or video with a QR code. Tell Me Your Story prints a QR code beside every voice-recorded story.',
+  },
+]
 
 const ratings = [
   { category: 'Ease of use',        score: 4, note: 'Weekly prompts or choose your own; write, dictate or record online. Phone calls on the Plus plan.' },
@@ -226,10 +318,14 @@ const costs = [
 
 useSeo({
   title: 'StoryKeeper Review UK (2026): Is It Worth £79?',
-  description: 'An honest StoryKeeper review for UK families: what £79 or £99 gets you, voice recording, QR codes and the hardcover book. Checked Oct 2026.',
+  description: 'An honest StoryKeeper review for UK families: how it works, what £79 or £99 gets you, voice and QR codes, and how it compares. Checked Sept 2026.',
+  schema: faqPageSchema(faqs),
 })
 </script>
 
 <style scoped>
 .font-display { font-family: 'Playfair Display', Georgia, serif; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item[open] .faq-icon { transform: rotate(45deg); }
+.faq-icon { transition: transform 0.2s; }
 </style>

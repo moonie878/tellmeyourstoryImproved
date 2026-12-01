@@ -281,12 +281,34 @@
 
       </div>
     </article>
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
 import EmailCaptureForm from '../components/Marketing/EmailCaptureForm.vue'
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'How do I record my parent\'s life story?',
+    a: 'You can record your parent\'s life story with just a phone voice memo and one good question. Start with something specific and happy — like what their childhood home was like or what they wanted to be when they grew up. Record the conversation, then work through more questions across multiple sessions. You don\'t need special equipment or a formal setup.',
+  },
+  {
+    q: 'What equipment do I need to record a life story?',
+    a: 'You need nothing more than a smartphone. The voice memo app captures everything that matters — their voice, their words, the way they tell a story. If you want video, your phone camera is perfectly adequate. Special microphones and cameras are optional extras, not requirements.',
+  },
+  {
+    q: 'What questions should I ask when recording a life story?',
+    a: 'Start with specific, sensory questions about early life — what their home was like, what they ate, what they played. Move through school years, teenage years, young adulthood, love and family, work, and finally values and legacy. Organising questions into chapters helps access memories in order, which tends to unlock more detail.',
+  },
+  {
+    q: 'How do I turn a recorded life story into a keepsake?',
+    a: 'Options range from transcribing recordings into a printed document to using a dedicated app like Tell Me Your Story, which captures answers to guided questions and automatically produces a beautifully designed keepsake book or video. The most important step is getting the stories recorded — the format can always be decided later.',
+  },
+]
 
 useSeo({
   title: 'How to Record Your Parent\'s Life Story | Tell Me Your Story',
@@ -311,43 +333,7 @@ useSeo({
         url: 'https://tellmeyourstory.uk/blog/how-to-record-your-parents-life-story',
         mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://tellmeyourstory.uk/blog/how-to-record-your-parents-life-story' },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'How do I record my parent\'s life story?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'You can record your parent\'s life story with just a phone voice memo and one good question. Start with something specific and happy — like what their childhood home was like or what they wanted to be when they grew up. Record the conversation, then work through more questions across multiple sessions. You don\'t need special equipment or a formal setup.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What equipment do I need to record a life story?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'You need nothing more than a smartphone. The voice memo app captures everything that matters — their voice, their words, the way they tell a story. If you want video, your phone camera is perfectly adequate. Special microphones and cameras are optional extras, not requirements.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What questions should I ask when recording a life story?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Start with specific, sensory questions about early life — what their home was like, what they ate, what they played. Move through school years, teenage years, young adulthood, love and family, work, and finally values and legacy. Organising questions into chapters helps access memories in order, which tends to unlock more detail.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How do I turn a recorded life story into a keepsake?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Options range from transcribing recordings into a printed document to using a dedicated app like Tell Me Your Story, which captures answers to guided questions and automatically produces a beautifully designed keepsake book or video. The most important step is getting the stories recorded — the format can always be decided later.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

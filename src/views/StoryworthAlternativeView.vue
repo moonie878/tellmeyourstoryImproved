@@ -272,6 +272,11 @@ const features = [
 
 // Shown on the page AND used for the FAQPage schema, so they always match.
 const faqs = [
+  // Merged from /storyworth-vs-tellmeyourstory (now a 308 redirect here).
+  {
+    q: 'What is the main difference between Storyworth and Tell Me Your Story?',
+    a: 'Storyworth is an annual plan built around weekly questions by email or text, with a hardcover included and phone voice recording on upgraded plans. Tell Me Your Story is a one-time payment: you answer in the app at your own pace, voice recording is on every plan, and every recorded story gets its own QR code in the printed book.',
+  },
   {
     q: 'Is Storyworth available in the UK?',
     a: 'Yes. Storyworth sells to UK customers in pounds, with plans from £49 a year. Its books are printed in the US and Europe, shipping outside the US is charged when you order, and import fees may apply depending on where a copy is sent from.',
@@ -287,6 +292,10 @@ const faqs = [
   {
     q: 'Do I need a subscription?',
     a: 'No. Tell Me Your Story is a one-time payment for the plan you choose, with no renewal. You can start with 5 questions free and only pay if you want to unlock everything or order a printed book.',
+  },
+  {
+    q: 'Can I try Tell Me Your Story before paying?',
+    a: 'Yes. You can answer 5 questions free with no card required, and your answers are saved if you decide to upgrade.',
   },
 ]
 

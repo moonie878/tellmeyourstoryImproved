@@ -299,11 +299,37 @@
 
       </div>
     </article>
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'How do I make a memorial tribute video for a funeral?',
+    a: 'Gather 15-25 photos from across their life, write a short tribute message, choose music that was meaningful to them, and use a tribute video creator to put it together. Tell Me Your Story\'s free tribute video tool lets you create and preview a memorial video in minutes — no account or technical skills needed.',
+  },
+  {
+    q: 'How much does a memorial tribute video cost?',
+    a: 'You can create and preview a memorial tribute video for free using Tell Me Your Story. Downloading the full HD version without a watermark costs £19.99 — a one-time payment with no account required.',
+  },
+  {
+    q: 'What photos should I use in a tribute video?',
+    a: 'Aim for 15-25 photos from across their whole life — childhood, young adulthood, family life, and recent years. Ask multiple family members to contribute photos, as different relatives will have photos from different eras. Arrange them roughly chronologically for the most natural emotional flow.',
+  },
+  {
+    q: 'What music should I use in a memorial tribute video?',
+    a: 'The best music is something that was meaningful to the person who died — a song they loved, their wedding song, or music from their era. Instrumental versions tend to work better than songs with lyrics, as they allow people to feel without distraction. You can upload your own MP3 or choose from curated gentle tracks.',
+  },
+  {
+    q: 'How do I play a tribute video at a funeral?',
+    a: 'Download your tribute video as an MP4 file and save it to a USB stick. Most funeral venues and crematoria have a USB port. Test the video on the actual screen the day before if possible. Tell the funeral director in advance so they can prepare the equipment.',
+  },
+]
 
 useSeo({
   title: 'How to Make a Memorial Tribute Video for a Funeral',
@@ -328,51 +354,7 @@ useSeo({
         url: 'https://tellmeyourstory.uk/blog/how-to-make-a-memorial-tribute-video',
         mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://tellmeyourstory.uk/blog/how-to-make-a-memorial-tribute-video' },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'How do I make a memorial tribute video for a funeral?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Gather 15-25 photos from across their life, write a short tribute message, choose music that was meaningful to them, and use a tribute video creator to put it together. Tell Me Your Story\'s free tribute video tool lets you create and preview a memorial video in minutes — no account or technical skills needed.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How much does a memorial tribute video cost?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'You can create and preview a memorial tribute video for free using Tell Me Your Story. Downloading the full HD version without a watermark costs £19.99 — a one-time payment with no account required.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What photos should I use in a tribute video?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Aim for 15-25 photos from across their whole life — childhood, young adulthood, family life, and recent years. Ask multiple family members to contribute photos, as different relatives will have photos from different eras. Arrange them roughly chronologically for the most natural emotional flow.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What music should I use in a memorial tribute video?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'The best music is something that was meaningful to the person who died — a song they loved, their wedding song, or music from their era. Instrumental versions tend to work better than songs with lyrics, as they allow people to feel without distraction. You can upload your own MP3 or choose from curated gentle tracks.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How do I play a tribute video at a funeral?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Download your tribute video as an MP4 file and save it to a USB stick. Most funeral venues and crematoria have a USB port. Test the video on the actual screen the day before if possible. Tell the funeral director in advance so they can prepare the equipment.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

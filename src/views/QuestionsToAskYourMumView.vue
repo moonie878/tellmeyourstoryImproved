@@ -28,7 +28,7 @@
         <div class="mt-6 flex flex-wrap justify-center gap-3">
           <router-link to="/questions-to-ask-elderly-parents" class="text-xs text-[#7C5C3B] underline hover:no-underline">100 questions to ask elderly parents →</router-link>
           <span class="text-xs text-stone-300">·</span>
-          <router-link to="/how-to-capture-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture her life story →</router-link>
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture her life story →</router-link>
         </div>
       </div>
     </section>
@@ -164,6 +164,38 @@ const categories = [
       'What did you want to be when you grew up?',
       'What parts of childhood felt happiest?',
       'What was the hardest thing about growing up?',
+      'What games did you play, and who did you play them with?',
+      'What was a typical Sunday like in your house?',
+    ]
+  },
+  {
+    icon: '🏡', title: 'Her family and roots',
+    questions: [
+      'What do you know about where our family comes from?',
+      'What were your grandparents like?',
+      'What was your mum like when you were young?',
+      'What was your dad like, and what did he do for work?',
+      'Were there family stories you were told again and again?',
+      'Which relative were you closest to growing up?',
+      'What traditions did your family have at Christmas or on birthdays?',
+      'Are there any family recipes you would like passed on?',
+      'Was there anyone in the family people didn\'t talk about?',
+      'What did you inherit from your parents — in looks, habits or temperament?',
+    ]
+  },
+  {
+    icon: '🌍', title: 'The world she grew up in',
+    questions: [
+      'What big news events do you remember from when you were young?',
+      'How was everyday life different from today?',
+      'What did things cost when you were growing up?',
+      'Where did your family go on holiday?',
+      'What do you remember about the first TV, phone or car your family owned?',
+      'What fashions did you love — or regret?',
+      'What was the high street like where you grew up?',
+      'How did people keep in touch before mobile phones?',
+      'What has changed most for women since you were young?',
+      'What do you miss most about those days?',
     ]
   },
   {
@@ -177,6 +209,8 @@ const categories = [
       'What was your biggest teenage ambition?',
       'Is there something you wish you\'d done differently?',
       'Who were you closest to at that age?',
+      'What did you and your friends get up to at weekends?',
+      'How did you feel when you left school?',
     ]
   },
   {
@@ -190,6 +224,8 @@ const categories = [
       'What\'s the secret to a happy relationship?',
       'What do you wish you\'d known about love when you were young?',
       'Who else has been important in your life?',
+      'Where did you go on your first date?',
+      'What do you remember most about your wedding day?',
     ]
   },
   {
@@ -203,6 +239,8 @@ const categories = [
       'What values were most important to pass on?',
       'What\'s something your children don\'t know about you?',
       'What do you hope they remember about their childhood?',
+      'What was I like as a baby?',
+      'What did your own mum teach you about being a mother?',
     ]
   },
   {
@@ -216,6 +254,38 @@ const categories = [
       'What would you do differently career-wise?',
       'What did work mean to you beyond money?',
       'What did you find hardest about working life?',
+      'How did you juggle work and family when we were small?',
+      'Who was the best boss or colleague you ever had?',
+    ]
+  },
+  {
+    icon: '✨', title: 'Favourites and fun',
+    questions: [
+      'What is your favourite song of all time, and why?',
+      'What film could you watch again and again?',
+      'What\'s the best holiday you\'ve ever had?',
+      'What is the funniest thing that has ever happened to you?',
+      'What\'s your favourite meal, and who made it best?',
+      'Which book has stayed with you?',
+      'Where is your favourite place in the world?',
+      'What hobbies have you loved over the years?',
+      'What is the most daring thing you\'ve ever done?',
+      'What always makes you laugh?',
+    ]
+  },
+  {
+    icon: '🌧️', title: 'Hard times and courage',
+    questions: [
+      'What was the most difficult decision you ever had to make?',
+      'Who helped you through your hardest times?',
+      'Was there a time you had to be brave for the rest of us?',
+      'Which loss has affected you most?',
+      'How did you manage when money was tight?',
+      'What kept you going when life was at its hardest?',
+      'What mistake taught you the most?',
+      'Is there anyone you wish you had made peace with?',
+      'What are you proud of having got through?',
+      'What would you say to someone going through a hard time now?',
     ]
   },
   {
@@ -229,6 +299,8 @@ const categories = [
       'What do you want to be remembered for?',
       'What message would you leave for your grandchildren?',
       'What has life taught you about happiness?',
+      'Is there anything you\'ve never told me that you\'d like me to know?',
+      'How would you like your life to be celebrated?',
     ]
   },
 ]

@@ -1,6 +1,5 @@
 {
  "_note": "old -> new for useSeo title/description. Old strings must match the source exactly.",
-
  "FathersDayGiftGrandadView.vue": {
   "title": "Father's Day Gifts for Grandad 2026 — His Life Story",
   "description": "The Father's Day gift Grandad can't already have: his life story in his own words and voice, printed as a keepsake book. From £3.99, gift link sent instantly."
@@ -41,14 +40,6 @@
   "title": "Life Story Work in Care Homes — A Practical Guide",
   "description": "What life story work is, why care homes use it, and how families and care teams can do it well — including how to share a resident's story with their home."
  },
- "LifeStoryBookView.vue": {
-  "title": "Create a Life Story Book in Their Own Words",
-  "description": "Create a life story book for a parent or grandparent: 100+ guided questions, voice recordings, and a printed hardback. Free to start, UK delivery included."
- },
- "GiftForSomeoneWhoHasEverythingView.vue": {
-  "title": "Gift for Someone Who Has Everything — UK 2026",
-  "description": "For the person who needs nothing: their life story captured in a printed keepsake book, in their own words and voice. Guided questions, from £3.99."
- },
  "LegacyLetterToChildrenView.vue": {
   "title": "How to Write a Legacy Letter — Guide & Examples",
   "description": "A legacy letter passes on what a will can't — your values, your wisdom, your hopes. How to write one, with prompts, examples and step-by-step advice."
@@ -78,7 +69,6 @@
   "title": "Storyworth Alternative UK 2026 — Pay Once",
   "description": "Comparing Storyworth in the UK? Tell Me Your Story is one payment, with voice recording on every plan and a QR code beside every story. Try 5 questions free."
  },
-
  "BestMemoryBookAppsView.vue": {
   "description": "The best memory book apps for UK families, compared honestly: StoryKeeper, Storyworth, Remento, Tell Me Your Story and paper journals. Prices in pounds."
  },
@@ -109,9 +99,6 @@
  "GuidesView.vue": {
   "description": "Every guide in one place: questions to ask parents and grandparents, how to record their stories, gift ideas, honest comparisons, and later-life guides."
  },
- "HowToCaptureParentsLifeStoryView.vue": {
-  "description": "How to record your parents' life story: the questions to ask, the tools to use, and how to turn their answers into a keepsake book. Free to start."
- },
  "JournalAlternativeView.vue": {
   "description": "Like the guided journals, but they can type or speak — and a QR code in the printed book plays their voice. Mum, Dad, Nan and Grandad editions. Try free."
  },
@@ -136,26 +123,14 @@
  "QuestionsToAskElderlyParentsView.vue": {
   "description": "100 questions to ask your elderly parents, across 10 chapters of their life — plus how to start the conversation and how to keep what they tell you."
  },
- "RementoAlternativeView.vue": {
-  "description": "Comparing Remento in the UK? Tell Me Your Story is one payment in pounds: type or speak each answer, with a QR code beside every recording. 5 questions free."
- },
  "RementoReviewView.vue": {
   "description": "An honest Remento review for UK families: how voice recording and AI writing work, what it really costs from the UK, and who it suits. Checked Oct 2026."
- },
- "RementoVsTellMeYourStoryView.vue": {
-  "description": "Remento vs Tell Me Your Story for UK families: dollars vs pounds, voice-only vs type or speak, AI writing, QR codes, UK delivery, yearly vs one payment."
  },
  "ReminiscenceTherapyLifeStoryView.vue": {
   "description": "Reminiscence therapy uses memories to improve wellbeing, especially in dementia. How it works, the evidence behind it, and how a life story book supports it."
  },
- "StorykeeperAlternativeView.vue": {
-  "description": "Comparing StoryKeeper? Answer 5 questions free, then pay once from £3.99, with a QR code beside every recording. Print a book only if you want one."
- },
  "StorykeeperReviewView.vue": {
   "description": "An honest StoryKeeper review for UK families: what £79 or £99 gets you, voice recording, QR codes and the hardcover book. Checked Oct 2026."
- },
- "StoryworthVsTellMeYourStoryView.vue": {
-  "description": "Storyworth vs Tell Me Your Story for UK families: price in pounds, voice recording, QR codes in the book, delivery, and annual plan vs one payment."
  },
  "WhatIsALifeStoryBookView.vue": {
   "description": "What is a life story book? What goes inside, who they're for, how to create one, and why families are making them before it's too late."

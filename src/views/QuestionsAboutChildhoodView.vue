@@ -28,7 +28,7 @@
         <div class="mt-6 flex flex-wrap justify-center gap-3">
           <router-link to="/life-story-questions" class="text-xs text-[#7C5C3B] underline hover:no-underline">See all 150 life story questions →</router-link>
           <span class="text-xs text-stone-300">·</span>
-          <router-link to="/how-to-capture-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture their life story →</router-link>
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture their life story →</router-link>
         </div>
       </div>
     </section>
@@ -50,6 +50,36 @@
                 <span>{{ q }}</span>
               </li>
             </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- More question sets — matched to how people actually search -->
+    <section class="px-5 py-16 sm:px-8 sm:py-20">
+      <div class="mx-auto max-w-4xl">
+        <div class="text-center">
+          <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">40 more</p>
+          <h2 class="mt-3 font-display text-2xl font-bold text-stone-900 sm:text-3xl">Childhood questions for every situation</h2>
+          <nav class="mt-6 flex flex-wrap justify-center gap-2" aria-label="Question sets">
+            <a
+              v-for="set in moreSets"
+              :key="set.id"
+              :href="`#${set.id}`"
+              class="inline-flex min-h-[40px] items-center rounded-full border border-[#E8DDD0] bg-white px-4 text-sm font-medium text-stone-700 transition hover:border-[#7C5C3B] hover:text-[#7C5C3B]"
+            >
+              {{ set.short }}
+            </a>
+          </nav>
+        </div>
+
+        <div class="mt-12 space-y-12">
+          <div v-for="set in moreSets" :id="set.id" :key="set.id" class="scroll-mt-24">
+            <h3 class="font-display text-xl font-bold text-stone-900 sm:text-2xl">{{ set.title }}</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-600">{{ set.intro }}</p>
+            <ol class="mt-5 grid gap-3 sm:grid-cols-2">
+              <li v-for="q in set.questions" :key="q" class="rounded-2xl bg-[#FAF7F4] p-4 text-sm leading-6 text-stone-700">{{ q }}</li>
+            </ol>
           </div>
         </div>
       </div>
@@ -93,6 +123,8 @@
   </div>
 </section>
 
+    <FaqList :faqs="faqs" title="Questions about childhood: common questions" />
+
     <!-- Related pages -->
     <section class="px-5 py-12 sm:px-8">
       <div class="mx-auto max-w-3xl">
@@ -128,6 +160,8 @@
 
 <script setup lang="ts">
 import { useSeo } from '../composables/useSeo'
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 
 const categories = [
@@ -208,6 +242,103 @@ const categories = [
   },
 ]
 
+// Extra sets, shaped by Search Console: people arrive looking for fun, deep,
+// friend/partner and simple "used to" childhood questions, not only questions
+// for interviewing a parent.
+const moreSets = [
+  {
+    id: 'fun',
+    short: 'Fun questions',
+    title: 'Fun questions to ask about childhood',
+    intro: 'Light, easy questions that get people laughing and talking — good for family meals, car journeys or an icebreaker.',
+    questions: [
+      'What was the naughtiest thing you ever got away with?',
+      'What was your favourite TV programme, and who was your favourite character?',
+      'If you could relive one day from your childhood, which would it be?',
+      'What craze or fad were you obsessed with?',
+      'What was the best birthday present you ever got?',
+      'What did you think grown-ups did all day?',
+      'What was your most embarrassing moment at school?',
+      'Which sweet or snack would you bring back if you could?',
+      'Did you have a secret den or hiding place?',
+      'What did you want to be famous for?',
+    ],
+  },
+  {
+    id: 'deep',
+    short: 'Deep questions',
+    title: 'Deep questions about childhood',
+    intro: 'For quieter, closer conversations. Ask these gently, and let the other person decide how much to share.',
+    questions: [
+      'What did you need as a child that you didn\'t get?',
+      'When did you first feel truly loved?',
+      'Which adult made you feel safe, and how?',
+      'When did you first realise your parents were just people?',
+      'What did your family never talk about?',
+      'What did you learn about money from the way you grew up?',
+      'Is there something from your childhood you\'ve had to unlearn?',
+      'Which childhood dream did you let go of, and why?',
+      'What would you say to yourself at ten years old?',
+      'Which part of your childhood do you see in yourself today?',
+    ],
+  },
+  {
+    id: 'friends',
+    short: 'For a friend or partner',
+    title: 'Childhood questions to ask a friend or partner',
+    intro: 'A lovely way to get to know someone better — on a date, with an old friend, or with the person you\'ve been with for years.',
+    questions: [
+      'What\'s your happiest memory from when you were little?',
+      'What were you like as a kid — shy, loud, or somewhere in between?',
+      'Is there a smell that takes you straight back to childhood?',
+      'Who was your first crush?',
+      'Did you have a childhood nickname? Where did it come from?',
+      'What did you collect as a kid?',
+      'Were you ever in a school play, team or band?',
+      'What\'s the worst haircut or outfit you were ever put in?',
+      'Which tradition from your childhood would you like to carry on?',
+      'Is there a childhood fear you still have a little bit of?',
+    ],
+  },
+  {
+    id: 'used-to',
+    short: 'Simple "used to" questions',
+    title: 'Simple questions about what someone used to do as a child',
+    intro: 'Short, everyday questions using "used to" — useful for younger children, for people learning English, or for anyone who finds big questions hard to answer.',
+    questions: [
+      'What did you use to do after school?',
+      'Where did you use to play with your friends?',
+      'What games did you use to play in the playground?',
+      'Did you use to play any sports?',
+      'What programmes did you use to watch on TV?',
+      'Did you use to have any pets?',
+      'Where did you use to go on holiday?',
+      'What did you use to do at weekends?',
+      'Did you use to help at home? What jobs did you do?',
+      'What did you use to be scared of?',
+    ],
+  },
+]
+
+const faqs: Faq[] = [
+  {
+    q: 'What are good questions to ask about someone\'s childhood?',
+    a: 'The best childhood questions are specific: what their bedroom looked like, what they ate for breakfast, who their best friend was, what they did in the summer holidays. Specific questions unlock specific memories, and one memory usually leads to another.',
+  },
+  {
+    q: 'What are some fun questions to ask about childhood?',
+    a: 'Try asking about the naughtiest thing they got away with, the craze they were obsessed with, their best birthday present, their favourite TV programme, or what they thought grown-ups did all day. Light questions like these get people talking and often lead to bigger stories.',
+  },
+  {
+    q: 'How do you ask someone about their childhood without it feeling awkward?',
+    a: 'Start with easy, practical questions — where they lived, what they played — rather than feelings. Ask one question at a time, side by side rather than face to face, and let silences happen. Childhood is not happy for everyone, so let the other person choose how much to share.',
+  },
+  {
+    q: 'How can I keep the answers?',
+    a: 'Write them down, or record the conversation on your phone. Tell Me Your Story lets someone answer childhood questions by typing or speaking, keeps the recordings, and turns the answers into a book with a QR code beside each recorded story so the family can hear them in their own voice.',
+  },
+]
+
 const reasons = [
   { icon: '🎯', title: 'Specific questions get specific answers', desc: '"What did your bedroom look like?" gets a far richer answer than "Tell me about your childhood." Details unlock memories.' },
   { icon: '👃', title: 'Sensory details bring memories to life', desc: 'Questions about smells, tastes, sounds, and textures unlock memories that more abstract questions miss entirely.' },
@@ -216,8 +347,9 @@ const reasons = [
 ]
 
 useSeo({
-  title: '50 Questions to Ask About Childhood Memories (Free List)',
-  description: '50 questions to ask about someone\'s childhood — home, school, friends, food and feelings. Use them in conversation, or capture the answers forever.',
+  title: '90 Questions About Childhood: Memories, Fun and Deep',
+  description: '90 questions about childhood: home, school and family memories, plus fun, deep and partner questions. A free list to ask in conversation or keep forever.',
+  schema: faqPageSchema(faqs),
   canonical: 'https://tellmeyourstory.uk/questions-about-childhood',
 })
 </script>

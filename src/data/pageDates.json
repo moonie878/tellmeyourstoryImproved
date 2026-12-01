@@ -1,0 +1,310 @@
+{
+  "/": {
+    "published": "2026-04-08",
+    "modified": "2026-11-25"
+  },
+  "/account": {
+    "published": "2026-06-01",
+    "modified": "2026-10-23"
+  },
+  "/admin/crm": {
+    "published": "2026-11-11",
+    "modified": "2026-11-25"
+  },
+  "/anniversary-gift-ideas": {
+    "published": "2026-06-08",
+    "modified": "2026-12-01"
+  },
+  "/bereavement-gift-ideas": {
+    "published": "2026-06-14",
+    "modified": "2026-12-01"
+  },
+  "/best-memory-book-apps-uk": {
+    "published": "2026-09-18",
+    "modified": "2026-10-21"
+  },
+  "/blog/celebration-of-life-video": {
+    "published": "2026-05-08",
+    "modified": "2026-12-01"
+  },
+  "/blog/free-memorial-slideshow-maker": {
+    "published": "2026-05-08",
+    "modified": "2026-12-01"
+  },
+  "/blog/funeral-slideshow-ideas": {
+    "published": "2026-05-08",
+    "modified": "2026-12-01"
+  },
+  "/blog/how-to-make-a-memorial-tribute-video": {
+    "published": "2026-05-07",
+    "modified": "2026-12-01"
+  },
+  "/blog/how-to-record-your-parents-life-story": {
+    "published": "2026-05-05",
+    "modified": "2026-12-01"
+  },
+  "/blog/questions-to-ask-your-parents": {
+    "published": "2026-05-05",
+    "modified": "2026-12-01"
+  },
+  "/blog/what-to-do-when-a-parent-wont-open-up": {
+    "published": "2026-05-05",
+    "modified": "2026-12-01"
+  },
+  "/christmas": {
+    "published": "2026-06-02",
+    "modified": "2026-10-21"
+  },
+  "/christmas-gift-for-parents-who-have-everything": {
+    "published": "2026-08-27",
+    "modified": "2026-10-22"
+  },
+  "/christmas-gifts-for-grandparents": {
+    "published": "2026-08-27",
+    "modified": "2026-10-22"
+  },
+  "/contact": {
+    "published": "2026-04-09",
+    "modified": "2026-10-15"
+  },
+  "/cookies": {
+    "published": "2026-04-08",
+    "modified": "2026-04-08"
+  },
+  "/dashboard": {
+    "published": "2026-04-08",
+    "modified": "2026-11-10"
+  },
+  "/dementia-life-story-book": {
+    "published": "2026-06-08",
+    "modified": "2026-10-21"
+  },
+  "/end-of-life-gift": {
+    "published": "2026-06-08",
+    "modified": "2026-10-21"
+  },
+  "/end-of-life-questions-to-ask-parents": {
+    "published": "2026-06-24",
+    "modified": "2026-10-21"
+  },
+  "/example": {
+    "published": "2026-04-10",
+    "modified": "2026-07-16"
+  },
+  "/family-history-book": {
+    "published": "2026-06-08",
+    "modified": "2026-12-01"
+  },
+  "/fathers-day": {
+    "published": "2026-05-28",
+    "modified": "2026-12-01"
+  },
+  "/fathers-day-gift-for-grandad": {
+    "published": "2026-06-08",
+    "modified": "2026-10-21"
+  },
+  "/forgot-password": {
+    "published": "2026-04-09",
+    "modified": "2026-04-09"
+  },
+  "/gift": {
+    "published": "2026-05-28",
+    "modified": "2026-11-25"
+  },
+  "/gifts-for-parents-who-have-everything": {
+    "published": "2026-06-08",
+    "modified": "2026-12-01"
+  },
+  "/guides": {
+    "published": "2026-09-19",
+    "modified": "2026-12-01"
+  },
+  "/help": {
+    "published": "2026-08-21",
+    "modified": "2026-09-24"
+  },
+  "/how-to-record-grandparents-story": {
+    "published": "2026-06-15",
+    "modified": "2026-10-21"
+  },
+  "/how-to-write-a-life-story": {
+    "published": "2026-06-08",
+    "modified": "2026-10-21"
+  },
+  "/how-to-write-an-obituary": {
+    "published": "2026-06-24",
+    "modified": "2026-10-21"
+  },
+  "/keepsake-book": {
+    "published": "2026-06-08",
+    "modified": "2026-12-01"
+  },
+  "/legacy-letter-to-children": {
+    "published": "2026-06-14",
+    "modified": "2026-10-21"
+  },
+  "/life-story-interview-questions": {
+    "published": "2026-06-09",
+    "modified": "2026-12-01"
+  },
+  "/life-story-journal": {
+    "published": "2026-06-10",
+    "modified": "2026-10-03"
+  },
+  "/life-story-questions": {
+    "published": "2026-06-08",
+    "modified": "2026-10-03"
+  },
+  "/life-story-video": {
+    "published": "2026-06-03",
+    "modified": "2026-10-21"
+  },
+  "/life-story-work-in-care-homes": {
+    "published": "2026-06-14",
+    "modified": "2026-10-21"
+  },
+  "/login": {
+    "published": "2026-04-08",
+    "modified": "2026-07-20"
+  },
+  "/meaningful-christmas-gifts": {
+    "published": "2026-08-27",
+    "modified": "2026-10-22"
+  },
+  "/memorial-book": {
+    "published": "2026-06-03",
+    "modified": "2026-10-21"
+  },
+  "/memory-book-vs-memory-box": {
+    "published": "2026-06-24",
+    "modified": "2026-10-21"
+  },
+  "/milestone-birthday-gift-ideas": {
+    "published": "2026-10-04",
+    "modified": "2026-10-04"
+  },
+  "/mothers-day-gift-ideas": {
+    "published": "2026-06-08",
+    "modified": "2026-10-21"
+  },
+  "/my-story": {
+    "published": "2026-07-22",
+    "modified": "2026-12-01"
+  },
+  "/oral-history-questions": {
+    "published": "2026-06-15",
+    "modified": "2026-10-04"
+  },
+  "/personalised-gift-for-grandparents": {
+    "published": "2026-06-15",
+    "modified": "2026-12-01"
+  },
+  "/pricing": {
+    "published": "2026-05-06",
+    "modified": "2026-10-28"
+  },
+  "/privacy": {
+    "published": "2026-04-08",
+    "modified": "2026-10-06"
+  },
+  "/questions-about-childhood": {
+    "published": "2026-06-11",
+    "modified": "2026-12-01"
+  },
+  "/questions-about-family-history": {
+    "published": "2026-06-15",
+    "modified": "2026-10-21"
+  },
+  "/questions-to-ask-dying-parent": {
+    "published": "2026-06-11",
+    "modified": "2026-10-21"
+  },
+  "/questions-to-ask-elderly-parents": {
+    "published": "2026-06-08",
+    "modified": "2026-12-01"
+  },
+  "/questions-to-ask-your-dad": {
+    "published": "2026-06-11",
+    "modified": "2026-10-04"
+  },
+  "/questions-to-ask-your-grandad": {
+    "published": "2026-06-08",
+    "modified": "2026-12-01"
+  },
+  "/questions-to-ask-your-grandma": {
+    "published": "2026-05-05",
+    "modified": "2026-10-21"
+  },
+  "/questions-to-ask-your-grandparents": {
+    "published": "2026-05-05",
+    "modified": "2026-10-21"
+  },
+  "/questions-to-ask-your-mum": {
+    "published": "2026-06-11",
+    "modified": "2026-12-01"
+  },
+  "/register": {
+    "published": "2026-04-08",
+    "modified": "2026-11-12"
+  },
+  "/remento-review": {
+    "published": "2026-06-09",
+    "modified": "2026-12-01"
+  },
+  "/reminiscence-therapy-life-story": {
+    "published": "2026-06-14",
+    "modified": "2026-10-21"
+  },
+  "/reset-password": {
+    "published": "2026-04-09",
+    "modified": "2026-04-09"
+  },
+  "/resources/50-questions-printable": {
+    "published": "2026-06-11",
+    "modified": "2026-12-01"
+  },
+  "/storykeeper-review": {
+    "published": "2026-06-12",
+    "modified": "2026-12-01"
+  },
+  "/storykeeper-vs-storyworth": {
+    "published": "2026-06-15",
+    "modified": "2026-10-03"
+  },
+  "/storyworth-alternative": {
+    "published": "2026-06-03",
+    "modified": "2026-12-01"
+  },
+  "/storyworth-review": {
+    "published": "2026-06-09",
+    "modified": "2026-10-03"
+  },
+  "/storyworth-vs-remento": {
+    "published": "2026-06-15",
+    "modified": "2026-10-03"
+  },
+  "/tell-me-your-story-journal-alternative": {
+    "published": "2026-09-18",
+    "modified": "2026-10-21"
+  },
+  "/terms": {
+    "published": "2026-04-08",
+    "modified": "2026-10-06"
+  },
+  "/tribute": {
+    "published": "2026-05-06",
+    "modified": "2026-12-01"
+  },
+  "/unique-gift-for-elderly-parents": {
+    "published": "2026-06-03",
+    "modified": "2026-10-21"
+  },
+  "/what-is-a-life-story-book": {
+    "published": "2026-06-10",
+    "modified": "2026-10-21"
+  },
+  "/write-your-own-life-story": {
+    "published": "2026-06-24",
+    "modified": "2026-12-01"
+  }
+}

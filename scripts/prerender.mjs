@@ -305,13 +305,26 @@ async function renderRoute(browser, route, shellTitle) {
 
 // ─── Sitemap ──────────────────────────────────────────────────────────────────
 
+/**
+ * <lastmod> is the date the page's view file last changed in git
+ * (src/data/pageDates.json — run `npm run page-dates`). Stamping every URL with
+ * the build date, as before, tells Google every page changed on every deploy;
+ * it soon learns to ignore lastmod altogether.
+ */
 async function writeSitemap(routes) {
   const today = new Date().toISOString().slice(0, 10)
+  let pageDates = {}
+  try {
+    pageDates = JSON.parse(await readFile(resolve('src/data/pageDates.json'), 'utf-8'))
+  } catch {
+    console.warn('  ⚠ src/data/pageDates.json missing — sitemap lastmod falls back to today')
+  }
   const urls = routes
     .sort((a, b) => (a === '/' ? -1 : b === '/' ? 1 : a.localeCompare(b)))
-    .map(
-      (r) => `  <url>\n    <loc>${canonicalUrl(r)}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`,
-    )
+    .map((r) => {
+      const lastmod = pageDates[r]?.modified ?? today
+      return `  <url>\n    <loc>${canonicalUrl(r)}</loc>\n    <lastmod>${lastmod}</lastmod>\n  </url>`
+    })
     .join('\n')
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
@@ -392,8 +405,15 @@ async function prerender() {
     const indexable = results.filter((r) => r.ok && !r.fatal.length)
     await writeSitemap(indexable.map((r) => r.route))
 
-    // Vercel serves this for routes we didn't prerender. Keep it out of the index.
+    // Vercel serves this for the app routes listed in vercel.json rewrites
+    // (login, dashboard, story editor…). Keep it out of the index.
     await writeFile(SHELL_FILE, addNoindex(shell), 'utf-8')
+
+    // Any other URL that isn't a real file gets dist/404.html WITH a 404
+    // status (Vercel's default), so mistyped or deleted URLs are reported as
+    // "Not found" rather than as soft-404 copies of the homepage. It's the same
+    // shell, so Vue still loads and shows NotFoundView.
+    await writeFile(join(DIST_DIR, '404.html'), addNoindex(shell), 'utf-8')
 
     const warned = indexable.filter((r) => r.warnings.length)
     if (warned.length) {

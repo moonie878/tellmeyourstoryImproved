@@ -34,7 +34,7 @@
           <p>That's what a life story keepsake book is. And Tell Me Your Story makes it simple to create one — guided questions, voice recording, photos, and professional printing all in one place.</p>
         </div>
                <div class="mt-6 flex flex-wrap justify-center gap-3">
-          <router-link to="/life-story-book" class="text-xs text-[#7C5C3B] underline hover:no-underline">How a life story book is made →</router-link>
+          <router-link to="/what-is-a-life-story-book" class="text-xs text-[#7C5C3B] underline hover:no-underline">How a life story book is made →</router-link>
           <span class="text-xs text-stone-300">·</span>
           <router-link to="/what-is-a-life-story-book" class="text-xs text-[#7C5C3B] underline hover:no-underline">What is a life story book? →</router-link>
           <span class="text-xs text-stone-300">·</span>

@@ -157,11 +157,37 @@
       </div>
     </article>
 
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'What are good questions to ask your parents?',
+    a: 'Good questions to ask your parents include asking about their earliest memories, what their childhood home was like, how they met, what they sacrificed for the family, and what they most want you to remember about them. The best questions are open-ended and invite storytelling rather than yes/no answers.',
+  },
+  {
+    q: 'What questions should I ask my parents before they die?',
+    a: 'The most important questions to ask your parents before they die are about their life story, values, and memories: What is your earliest memory? What was the hardest thing you ever went through? What do you most want to be remembered for? What do you wish you had said to someone? What advice would you give your younger self?',
+  },
+  {
+    q: 'How do I get my parents to open up and share their stories?',
+    a: 'Start with just one question — not a formal interview. Ask during a relaxed moment like a car journey, a walk, or over a meal. Use open-ended questions, let there be silence, and follow tangents. The best memories often surface unexpectedly. Writing down or recording their answers gives them a sense that their story matters.',
+  },
+  {
+    q: 'What questions can I ask my elderly parents about their life?',
+    a: 'Great questions to ask elderly parents include: What was the world like when you were young? What was your first job? Who was the most important person in your life? What are you most proud of? What do you wish you had done differently? What do you want your grandchildren to know about you?',
+  },
+  {
+    q: 'Is there an app to help capture my parents\' life story?',
+    a: 'Yes — Tell Me Your Story (tellmeyourstory.uk) is a guided app built specifically for this. It walks your parent through 100+ questions across their whole life, saves every answer automatically, and turns their story into a beautifully designed keepsake book or video. It\'s free to start.',
+  },
+]
 
 useSeo({
   title: '100 Questions to Ask Your Parents Before It\'s Too Late',
@@ -202,51 +228,7 @@ useSeo({
           height: 630,
         },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'What are good questions to ask your parents?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Good questions to ask your parents include asking about their earliest memories, what their childhood home was like, how they met, what they sacrificed for the family, and what they most want you to remember about them. The best questions are open-ended and invite storytelling rather than yes/no answers.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What questions should I ask my parents before they die?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'The most important questions to ask your parents before they die are about their life story, values, and memories: What is your earliest memory? What was the hardest thing you ever went through? What do you most want to be remembered for? What do you wish you had said to someone? What advice would you give your younger self?',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How do I get my parents to open up and share their stories?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Start with just one question — not a formal interview. Ask during a relaxed moment like a car journey, a walk, or over a meal. Use open-ended questions, let there be silence, and follow tangents. The best memories often surface unexpectedly. Writing down or recording their answers gives them a sense that their story matters.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What questions can I ask my elderly parents about their life?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Great questions to ask elderly parents include: What was the world like when you were young? What was your first job? Who was the most important person in your life? What are you most proud of? What do you wish you had done differently? What do you want your grandchildren to know about you?',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'Is there an app to help capture my parents\' life story?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Yes — Tell Me Your Story (tellmeyourstory.uk) is a guided app built specifically for this. It walks your parent through 100+ questions across their whole life, saves every answer automatically, and turns their story into a beautifully designed keepsake book or video. It\'s free to start.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

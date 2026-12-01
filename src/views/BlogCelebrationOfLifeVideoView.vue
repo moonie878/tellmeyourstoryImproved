@@ -209,10 +209,13 @@
 
       </div>
     </article>
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
 
 const comparisonRows = [
@@ -222,6 +225,25 @@ const comparisonRows = [
   { funeral: 'Structured service setting', celebration: 'Informal gathering' },
   { funeral: 'Focus on loss', celebration: 'Focus on the life lived' },
   { funeral: 'Typically played once', celebration: 'Often played on a loop' },
+]
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'What is a celebration of life video?',
+    a: 'A celebration of life video is a tribute video created for a celebration of life service — an informal, often joyful gathering held in someone\'s memory. Unlike a traditional funeral slideshow, it tends to be warmer, more personal, and more uplifting, often using the person\'s favourite music and photos that show their personality rather than formal portraits.',
+  },
+  {
+    q: 'How do I create a celebration of life video for free?',
+    a: 'You can create and preview a celebration of life video for free at tellmeyourstory.uk/tribute. Upload up to 30 photos, add a tribute message, choose music (or upload your own MP3), and preview the full video at no cost. Download the HD version without watermark for £19.99 — no account needed.',
+  },
+  {
+    q: 'What music should I use for a celebration of life?',
+    a: 'For a celebration of life, use music that was genuinely meaningful to the person — their favourite song, something from their era, or music associated with happy memories. Unlike a traditional funeral, a celebration of life allows for more uplifting or even joyful music choices that reflect the person\'s personality.',
+  },
+  {
+    q: 'How is a celebration of life video different from a funeral slideshow?',
+    a: 'A celebration of life video is typically warmer and more personal than a funeral slideshow. It uses the person\'s actual favourite music rather than traditional funeral music, includes photos that show their personality rather than formal portraits, and takes a more joyful tone that focuses on the life lived rather than the grief of losing them.',
+  },
 ]
 
 useSeo({
@@ -247,43 +269,7 @@ useSeo({
         url: 'https://tellmeyourstory.uk/blog/celebration-of-life-video',
         mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://tellmeyourstory.uk/blog/celebration-of-life-video' },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'What is a celebration of life video?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'A celebration of life video is a tribute video created for a celebration of life service — an informal, often joyful gathering held in someone\'s memory. Unlike a traditional funeral slideshow, it tends to be warmer, more personal, and more uplifting, often using the person\'s favourite music and photos that show their personality rather than formal portraits.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How do I create a celebration of life video for free?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'You can create and preview a celebration of life video for free at tellmeyourstory.uk/tribute. Upload up to 30 photos, add a tribute message, choose music (or upload your own MP3), and preview the full video at no cost. Download the HD version without watermark for £19.99 — no account needed.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What music should I use for a celebration of life?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'For a celebration of life, use music that was genuinely meaningful to the person — their favourite song, something from their era, or music associated with happy memories. Unlike a traditional funeral, a celebration of life allows for more uplifting or even joyful music choices that reflect the person\'s personality.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How is a celebration of life video different from a funeral slideshow?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'A celebration of life video is typically warmer and more personal than a funeral slideshow. It uses the person\'s actual favourite music rather than traditional funeral music, includes photos that show their personality rather than formal portraits, and takes a more joyful tone that focuses on the life lived rather than the grief of losing them.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

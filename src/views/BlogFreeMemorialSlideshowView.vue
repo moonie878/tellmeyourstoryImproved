@@ -188,11 +188,33 @@
 
       </div>
     </article>
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'Is there a free memorial slideshow maker in the UK?',
+    a: 'Yes — Tell Me Your Story offers a free memorial slideshow maker at tellmeyourstory.uk/tribute. You can upload up to 30 photos, add a tribute message, choose music, and preview the full slideshow for free. Downloading the HD version without a watermark costs £19.99 — no account needed.',
+  },
+  {
+    q: 'How much does a memorial slideshow cost in the UK?',
+    a: 'Professional memorial slideshow services in the UK typically charge £150-500. Tell Me Your Story offers a free preview with a £19.99 one-time download fee for the full HD version. No subscription, no renewal.',
+  },
+  {
+    q: 'How many photos should I include in a memorial slideshow?',
+    a: 'Aim for 15-25 photos. More is not better — a carefully chosen selection tells a fuller story than a large number of random photos. Try to include photos from across their whole life: childhood, young adulthood, family life, and recent years.',
+  },
+  {
+    q: 'Can I use my own music in a memorial slideshow?',
+    a: 'Yes — you can upload your own MP3 file directly into Tell Me Your Story\'s tribute tool. You can also choose from a selection of curated gentle music tracks included in the app.',
+  },
+]
 
 useSeo({
   title: 'Free Memorial Slideshow Maker UK | Tell Me Your Story',
@@ -217,43 +239,7 @@ useSeo({
         url: 'https://tellmeyourstory.uk/blog/free-memorial-slideshow-maker',
         mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://tellmeyourstory.uk/blog/free-memorial-slideshow-maker' },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'Is there a free memorial slideshow maker in the UK?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Yes — Tell Me Your Story offers a free memorial slideshow maker at tellmeyourstory.uk/tribute. You can upload up to 30 photos, add a tribute message, choose music, and preview the full slideshow for free. Downloading the HD version without a watermark costs £19.99 — no account needed.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How much does a memorial slideshow cost in the UK?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Professional memorial slideshow services in the UK typically charge £150-500. Tell Me Your Story offers a free preview with a £19.99 one-time download fee for the full HD version. No subscription, no renewal.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How many photos should I include in a memorial slideshow?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Aim for 15-25 photos. More is not better — a carefully chosen selection tells a fuller story than a large number of random photos. Try to include photos from across their whole life: childhood, young adulthood, family life, and recent years.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'Can I use my own music in a memorial slideshow?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Yes — you can upload your own MP3 file directly into Tell Me Your Story\'s tribute tool. You can also choose from a selection of curated gentle music tracks included in the app.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

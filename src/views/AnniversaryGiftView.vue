@@ -40,7 +40,7 @@
         <div class="mt-8 flex flex-wrap justify-center gap-3">
           <router-link to="/gifts-for-parents-who-have-everything" class="text-xs text-[#7C5C3B] underline hover:no-underline">More gift ideas for parents who have everything →</router-link>
           <span class="text-xs text-stone-300">·</span>
-          <router-link to="/60th-birthday-gift-ideas" class="text-xs text-[#7C5C3B] underline hover:no-underline">60th birthday gift ideas →</router-link>
+          <router-link to="/milestone-birthday-gift-ideas#60th-birthday" class="text-xs text-[#7C5C3B] underline hover:no-underline">60th birthday gift ideas →</router-link>
         </div>
       </div>
     </section>

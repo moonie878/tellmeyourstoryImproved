@@ -133,6 +133,7 @@
     <div id="main-content" tabindex="-1" class="outline-none">
       <router-view />
     </div>
+    <GuideFooter v-if="!isBare" />
     <SiteFooter v-if="!isBare" />
     <CookieBanner />
   </div>
@@ -145,6 +146,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { posthog } from './lib/posthog'
 import SiteFooter from './components/layout/SiteFooter.vue'
+import GuideFooter from './components/seo/GuideFooter.vue'
 import CookieBanner from './components/legal/CookieBanner.vue'
 import ChristmasBanner from './components/christmas/ChristmasDeadlineBanner.vue'
 

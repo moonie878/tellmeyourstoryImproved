@@ -16,7 +16,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/example', name: 'example-story', component: () => import('../views/ExampleStoryView.vue') },
   { path: '/gift', name: 'gift', component: () => import('../views/GiftView.vue') },
   { path: '/tribute', name: 'tribute', component: () => import('../views/TributeView.vue'), meta: { public: true } },
-  { path: '/my-story', name: 'my-story', component: () => import('../views/MyStoryView.vue'), meta: { seo: { title: 'My Story — Tell Me Your Story' } } },
+  { path: '/my-story', name: 'my-story', component: () => import('../views/MyStoryView.vue') },
   { path: '/guides', name: 'guides', component: () => import('../views/GuidesView.vue') },
   { path: '/help', name: 'help', component: () => import('../views/HelpVideosView.vue'), meta: { seo: { title: 'Help & Guides — Tell Me Your Story' } } },
   { path: '/contact', name: 'contact', component: () => import('../views/ContactView.vue') },
@@ -57,13 +57,9 @@ const routes: RouteRecordRaw[] = [
   // ── Comparisons & reviews ─────────────────────────────────────────────────
   { path: '/storyworth-alternative', name: 'storyworth-alternative', component: () => import('../views/StoryworthAlternativeView.vue') },
   { path: '/storyworth-review', name: 'storyworth-review', component: () => import('../views/StoryworthReviewView.vue') },
-  { path: '/storyworth-vs-tellmeyourstory', name: 'storyworth-vs-tellmeyourstory', component: () => import('../views/StoryworthVsTellMeYourStoryView.vue') },
   { path: '/storyworth-vs-remento', name: 'storyworth-vs-remento', component: () => import('../views/StoryworthVsRementoView.vue') },
-  { path: '/remento-alternative', name: 'remento-alternative', component: () => import('../views/RementoAlternativeView.vue') },
   { path: '/remento-review', name: 'remento-review', component: () => import('../views/RementoReviewView.vue') },
-  { path: '/remento-vs-tellmeyourstory', name: 'remento-vs-tellmeyourstory', component: () => import('../views/RementoVsTellMeYourStoryView.vue') },
   { path: '/storykeeper-review', name: 'storykeeper-review', component: () => import('../views/StorykeeperReviewView.vue') },
-  { path: '/storykeeper-alternative', name: 'storykeeper-alternative', component: () => import('../views/StorykeeperAlternativeView.vue') },
   { path: '/storykeeper-vs-storyworth', name: 'storykeeper-vs-storyworth', component: () => import('../views/StorykeeperVsStoryworthView.vue') },
   { path: '/best-memory-book-apps-uk', name: 'best-memory-book-apps-uk', component: () => import('../views/BestMemoryBookAppsView.vue') },
   { path: '/memory-book-vs-memory-box', name: 'memory-book-vs-memory-box', component: () => import('../views/MemoryBookVsMemoryBoxView.vue') },
@@ -89,14 +85,12 @@ const routes: RouteRecordRaw[] = [
 
   // ── How-to guides ─────────────────────────────────────────────────────────
   { path: '/how-to-write-a-life-story', name: 'how-to-write-a-life-story', component: () => import('../views/HowToWriteALifeStoryView.vue') },
-  { path: '/how-to-capture-parents-life-story', name: 'how-to-capture-parents-life-story', component: () => import('../views/HowToCaptureParentsLifeStoryView.vue') },
   { path: '/how-to-record-grandparents-story', name: 'how-to-record-grandparents-story', component: () => import('../views/HowToRecordGrandparentsStoryView.vue') },
   { path: '/how-to-write-an-obituary', name: 'how-to-write-an-obituary', component: () => import('../views/HowToWriteAnObituaryView.vue') },
   { path: '/write-your-own-life-story', name: 'write-your-own-life-story', component: () => import('../views/WriteYourOwnLifeStoryView.vue') },
   { path: '/legacy-letter-to-children', name: 'legacy-letter-to-children', component: () => import('../views/LegacyLetterToChildrenView.vue') },
 
   // ── Product-type pages ────────────────────────────────────────────────────
-  { path: '/life-story-book', name: 'life-story-book', component: () => import('../views/LifeStoryBookView.vue') },
   { path: '/what-is-a-life-story-book', name: 'what-is-a-life-story-book', component: () => import('../views/WhatIsALifeStoryBookView.vue') },
   { path: '/tell-me-your-story-journal-alternative', name: 'journal-alternative', component: () => import('../views/JournalAlternativeView.vue') },
   { path: '/life-story-journal', name: 'life-story-journal', component: () => import('../views/LifeStoryJournalView.vue') },
@@ -133,7 +127,6 @@ const routes: RouteRecordRaw[] = [
   },
   { path: '/unique-gift-for-elderly-parents', name: 'unique-gift-elderly-parents', component: () => import('../views/UniqueGiftElderlyParentsView.vue') },
   { path: '/gifts-for-parents-who-have-everything', name: 'gifts-for-parents-who-have-everything', component: () => import('../views/GiftsForParentsWhoHaveEverythingView.vue') },
-  { path: '/gift-for-someone-who-has-everything', name: 'gift-for-someone-who-has-everything', component: () => import('../views/GiftForSomeoneWhoHasEverythingView.vue') },
   { path: '/personalised-gift-for-grandparents', name: 'personalised-gift-for-grandparents', component: () => import('../views/PersonalisedGiftForGrandparentsView.vue') },
   { path: '/mothers-day-gift-ideas', name: 'mothers-day-gift-ideas', component: () => import('../views/MothersDayGiftView.vue') },
   { path: '/fathers-day-gift-for-grandad', name: 'fathers-day-gift-for-grandad', component: () => import('../views/FathersDayGiftGrandadView.vue') },
@@ -158,6 +151,14 @@ const routes: RouteRecordRaw[] = [
   { path: '/plans', redirect: '/pricing' },
   { path: '/subscriptions', redirect: '/pricing' },
   { path: '/billing', redirect: '/pricing' },
+  // Merged Dec 2026 into the stronger page on the same topic (Search Console data).
+  { path: '/storykeeper-alternative', redirect: '/storykeeper-review' },
+  { path: '/storyworth-vs-tellmeyourstory', redirect: '/storyworth-alternative' },
+  { path: '/remento-alternative', redirect: '/remento-review' },
+  { path: '/remento-vs-tellmeyourstory', redirect: '/remento-review' },
+  { path: '/life-story-book', redirect: '/what-is-a-life-story-book' },
+  { path: '/how-to-capture-parents-life-story', redirect: '/blog/how-to-record-your-parents-life-story' },
+  { path: '/gift-for-someone-who-has-everything', redirect: '/gifts-for-parents-who-have-everything' },
   {
   path: '/admin/purchases',
   component: () => import('../views/AdminPurchasesView.vue'),

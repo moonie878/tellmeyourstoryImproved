@@ -4,14 +4,32 @@
     <!-- Hero -->
     <section class="bg-[#1C1917] px-5 py-16 sm:px-8 sm:py-20">
       <div class="mx-auto max-w-3xl text-center">
-        <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Bereavement Gift Ideas</p>
+        <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Bereavement gift ideas · UK</p>
         <h1 class="mt-4 font-display text-3xl font-bold leading-tight text-white sm:text-4xl md:text-5xl">
-          Meaningful bereavement gifts<br>
-          <em class="text-[#C4A882] italic">for someone who has lost a loved one</em>
+          Bereavement gifts<br>
+          <em class="text-[#C4A882] italic">for someone who is grieving</em>
         </h1>
         <p class="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#A8A29E]">
-          When someone is grieving, the right gift can feel like a hand held in the dark. These ideas go beyond flowers and food — thoughtful, lasting gifts that honour the person who has died and support the person who is mourning.
+          When someone is grieving, the right gift can feel like a hand held in the dark. These 16 sympathy gift ideas go beyond flowers and food — thoughtful, lasting gifts that honour the person who has died and support the person who is mourning.
         </p>
+      </div>
+    </section>
+
+    <!-- Short answer: the summary search engines and AI answers can quote -->
+    <section class="border-b border-stone-200 bg-[#FAF7F4] px-5 py-10 sm:px-8">
+      <div class="mx-auto max-w-3xl">
+        <h2 class="font-display text-xl font-bold text-stone-900 sm:text-2xl">The short answer</h2>
+        <p class="mt-3 text-base leading-7 text-stone-700">
+          The best gift for someone grieving does one of three things: it <strong>keeps the memory</strong> of the person who
+          died, it <strong>takes a practical job</strong> off the bereaved person's hands, or it gives them
+          <strong>comfort for the months ahead</strong>. A handwritten memory of the person often means more than anything you can buy.
+        </p>
+        <ul class="mt-4 grid gap-2 text-sm leading-6 text-stone-700 sm:grid-cols-2">
+          <li><strong>In the first days:</strong> meals, food hampers or help around the house.</li>
+          <li><strong>Weeks or months later:</strong> a memory book, framed photo or memorial tree.</li>
+          <li><strong>For a close friend:</strong> £30–£100 is a typical range for a meaningful gift.</li>
+          <li><strong>Avoid:</strong> anything that suggests they should be "moving on".</li>
+        </ul>
       </div>
     </section>
 
@@ -211,8 +229,8 @@ const faqs = [
 ]
 
 useSeo({
-  title: 'Bereavement Gift Ideas — Meaningful Gifts for Grieving',
-  description: 'Bereavement gift ideas that go beyond flowers and food: memory tributes, practical support, and how to make a life story book honouring the person who died.',
+  title: 'Bereavement Gifts: 16 Ideas for Someone Grieving (UK)',
+  description: '16 thoughtful bereavement gifts for someone grieving — memory keepsakes, practical help and comfort gifts, with UK prices and what to write in the card.',
   canonical: 'https://tellmeyourstory.uk/bereavement-gift-ideas',
   schema: {
     '@context': 'https://schema.org',

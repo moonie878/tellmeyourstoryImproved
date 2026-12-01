@@ -1,6 +1,9 @@
 import { onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import type { Router, RouteLocationNormalized } from 'vue-router'
+import { findGuide } from '../data/guides'
+import pageDates from '../data/pageDates.json'
+import { articleSchema } from '../lib/seoSchema'
 
 // All SEO for the site lives in this one file:
 //  - installSeo(router): call once in main.ts — sets correct tags on EVERY page
@@ -215,7 +218,47 @@ export function installSeo(router: Router) {
   router.afterEach((to, _from, failure) => {
     if (failure) return
     applySeo(resolveRouteSeo(to), to.path)
+    applyGuideArticleSchema(to.path)
   })
+}
+
+// ─── Guide Article schema (author + dates) ──────────────────────────────────
+// Its own <script> tag, separate from the view's useSeo() schema, so a guide
+// keeps its FAQPage/HowTo schema AND gets authorship. Views that already
+// publish their own Article are flagged ownByline in src/data/guides.ts.
+
+const ARTICLE_SCHEMA_ID = 'seo-article-schema'
+type PageDates = Record<string, { published: string; modified: string }>
+
+export function getPageDates(path: string) {
+  return (pageDates as PageDates)[normalisePath(path)]
+}
+
+function applyGuideArticleSchema(routePath: string) {
+  const path = normalisePath(routePath)
+  const hit = findGuide(path)
+  let tag = document.getElementById(ARTICLE_SCHEMA_ID) as HTMLScriptElement | null
+
+  if (!hit || hit.guide.ownByline) {
+    tag?.remove()
+    return
+  }
+
+  const dates = getPageDates(path)
+  if (!tag) {
+    tag = document.createElement('script')
+    tag.type = 'application/ld+json'
+    tag.id = ARTICLE_SCHEMA_ID
+    document.head.appendChild(tag)
+  }
+  tag.textContent = JSON.stringify(
+    articleSchema({
+      path,
+      headline: hit.guide.title,
+      datePublished: dates?.published,
+      dateModified: dates?.modified,
+    }),
+  )
 }
 
 // ─── useSeo: per-view overrides ─────────────────────────────────────────────

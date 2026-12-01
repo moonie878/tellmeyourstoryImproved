@@ -28,9 +28,9 @@
           <p>The gifts below range from the simple and affordable to the significant and lasting. The best one depends on your grandparent, your budget, and the occasion — but all of them are more personal than a box of chocolates.</p>
         </div>
         <div class="mt-6 flex flex-wrap justify-center gap-3">
-          <router-link to="/70th-birthday-gift-ideas" class="text-xs text-[#7C5C3B] underline hover:no-underline">70th birthday gifts →</router-link>
+          <router-link to="/milestone-birthday-gift-ideas#70th-birthday" class="text-xs text-[#7C5C3B] underline hover:no-underline">70th birthday gifts →</router-link>
           <span class="text-xs text-stone-300">·</span>
-          <router-link to="/80th-birthday-gift-ideas" class="text-xs text-[#7C5C3B] underline hover:no-underline">80th birthday gifts →</router-link>
+          <router-link to="/milestone-birthday-gift-ideas#80th-birthday" class="text-xs text-[#7C5C3B] underline hover:no-underline">80th birthday gifts →</router-link>
           <span class="text-xs text-stone-300">·</span>
           <router-link to="/gifts-for-parents-who-have-everything" class="text-xs text-[#7C5C3B] underline hover:no-underline">Gifts for people who have everything →</router-link>
         </div>
@@ -119,11 +119,11 @@
       <div class="mx-auto max-w-3xl">
         <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C] mb-6">Related reading</p>
         <div class="grid gap-4 sm:grid-cols-3">
-          <router-link to="/70th-birthday-gift-ideas" class="rounded-2xl border border-stone-200 bg-white p-4 hover:border-[#7C5C3B] transition group">
+          <router-link to="/milestone-birthday-gift-ideas#70th-birthday" class="rounded-2xl border border-stone-200 bg-white p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">70th Birthday Gift Ideas</p>
             <p class="mt-1 text-xs text-stone-500">Meaningful gifts for a 70th birthday</p>
           </router-link>
-          <router-link to="/christmas-gift-ideas-for-grandparents" class="rounded-2xl border border-stone-200 bg-white p-4 hover:border-[#7C5C3B] transition group">
+          <router-link to="/christmas-gifts-for-grandparents" class="rounded-2xl border border-stone-200 bg-white p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Christmas Gifts for Grandparents</p>
             <p class="mt-1 text-xs text-stone-500">Ideas for Christmas giving</p>
           </router-link>

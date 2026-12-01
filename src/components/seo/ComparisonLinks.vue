@@ -68,9 +68,7 @@ const GROUPS: Group[] = [
     links: [
       { to: '/storyworth-alternative',  label: 'Storyworth alternative for UK families' },
       { to: '/storyworth-review',       label: 'Storyworth review — what it costs in the UK' },
-      { to: '/remento-alternative',     label: 'Remento alternative — pay once, not yearly' },
       { to: '/remento-review',          label: 'Remento review' },
-      { to: '/storykeeper-alternative', label: 'StoryKeeper alternative' },
       { to: '/storykeeper-review',      label: 'StoryKeeper review' },
       { to: '/tell-me-your-story-journal-alternative', label: 'Better than a fill-in journal?' },
       { to: '/life-story-journal',      label: 'Life story journals compared' },
@@ -81,8 +79,6 @@ const GROUPS: Group[] = [
     links: [
       { to: '/storykeeper-vs-storyworth',     label: 'StoryKeeper vs Storyworth' },
       { to: '/storyworth-vs-remento',         label: 'Storyworth vs Remento' },
-      { to: '/storyworth-vs-tellmeyourstory', label: 'Storyworth vs Tell Me Your Story' },
-      { to: '/remento-vs-tellmeyourstory',    label: 'Remento vs Tell Me Your Story' },
       { to: '/memory-book-vs-memory-box',     label: 'Memory book vs memory box' },
       { to: '/best-memory-book-apps-uk',      label: 'Best memory book apps in the UK' },
     ],

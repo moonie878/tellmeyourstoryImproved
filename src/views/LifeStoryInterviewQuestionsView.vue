@@ -34,7 +34,7 @@
           </div>
         </div>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
-          <router-link to="/how-to-capture-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">Full guide to capturing a life story →</router-link>
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">Full guide to capturing a life story →</router-link>
           <span class="text-xs text-stone-300">·</span>
           <router-link to="/life-story-questions" class="text-xs text-[#7C5C3B] underline hover:no-underline">150 life story questions →</router-link>
         </div>
@@ -87,7 +87,7 @@
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">150 Life Story Questions</p>
             <p class="mt-1 text-xs text-stone-500">The expanded question list by chapter</p>
           </router-link>
-          <router-link to="/how-to-capture-parents-life-story" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">How to Capture a Life Story</p>
             <p class="mt-1 text-xs text-stone-500">Tools, tips, and step-by-step guidance</p>
           </router-link>
@@ -153,6 +153,16 @@ const chapters = [
     ],
   },
   {
+    icon: '🗝️', title: 'Young adulthood & leaving home',
+    questions: [
+      'When did you first leave home, and where did you go?', 'What was your first flat or house like?',
+      'Did you go to college, do an apprenticeship, or go straight into work?', 'Who were your closest friends as a young adult?',
+      'What did you do for fun with very little money?', 'What was the biggest adventure of your early adult life?',
+      'What did you do in your twenties that surprised your family?', 'How did you learn to cook, budget and run a home?',
+      'What were you most and least confident about at that age?', 'Which decision in your twenties shaped the rest of your life?',
+    ],
+  },
+  {
     icon: '💼', title: 'Work & career',
     questions: [
       'What was your very first job?', 'What did you spend most of your working life doing?',
@@ -180,6 +190,26 @@ const chapters = [
       'What do you want your children to remember about their childhood?', 'What surprised you most about parenthood?',
       'What do you hope your grandchildren know about you?', 'What was a typical Sunday like?',
       'Is there anything you wish you\'d done differently as a parent?', 'What does family mean to you?',
+    ],
+  },
+  {
+    icon: '🧭', title: 'Home, places & travel',
+    questions: [
+      'Which home have you been happiest in, and why?', 'What did your neighbourhood look and sound like?',
+      'How has your home town changed over your lifetime?', 'Have you ever moved somewhere completely new? What was it like?',
+      'Where is the furthest you have ever travelled?', 'What is the best trip you have ever taken?',
+      'Is there a place you always meant to visit but never did?', 'What place feels most like home to you?',
+      'Which object in your home means the most to you?', 'If you could go back to one place for a day, where would it be?',
+    ],
+  },
+  {
+    icon: '📚', title: 'Interests, beliefs & the wider world',
+    questions: [
+      'What hobbies or pastimes have mattered most to you?', 'Which books, films or songs shaped who you are?',
+      'What role has faith or belief played in your life?', 'Which moment in history do you feel lucky to have lived through?',
+      'How have your views changed as you have got older?', 'What causes or communities have you given your time to?',
+      'Which invention changed your life the most?', 'Who outside your family has inspired you most?',
+      'What still makes you laugh, even now?', 'What are you still curious about?',
     ],
   },
   {

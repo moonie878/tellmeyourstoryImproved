@@ -33,7 +33,7 @@
           <p>Once you've had these conversations, capture the answers. Write them down, record them on your phone, or use Tell Me Your Story to turn them into a beautifully printed keepsake book. The stories themselves are precious — but they become priceless when they're preserved.</p>
         </div>
         <div class="mt-6 flex flex-wrap justify-center gap-3">
-          <router-link to="/how-to-capture-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture your parents' life story →</router-link>
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture your parents' life story →</router-link>
           <span class="text-xs text-stone-300">·</span>
           <router-link to="/life-story-questions" class="text-xs text-[#7C5C3B] underline hover:no-underline">150 life story questions →</router-link>
           <span class="text-xs text-stone-300">·</span>

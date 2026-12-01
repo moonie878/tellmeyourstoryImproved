@@ -14,12 +14,28 @@
     { "source": "/60th-birthday-gift-ideas", "destination": "/milestone-birthday-gift-ideas", "permanent": true },
     { "source": "/70th-birthday-gift-ideas", "destination": "/milestone-birthday-gift-ideas", "permanent": true },
     { "source": "/80th-birthday-gift-ideas", "destination": "/milestone-birthday-gift-ideas", "permanent": true },
-    { "source": "/90th-birthday-gift-ideas", "destination": "/milestone-birthday-gift-ideas", "permanent": true }
+    { "source": "/90th-birthday-gift-ideas", "destination": "/milestone-birthday-gift-ideas", "permanent": true },
+    { "source": "/storykeeper-alternative", "destination": "/storykeeper-review", "permanent": true },
+    { "source": "/storyworth-vs-tellmeyourstory", "destination": "/storyworth-alternative", "permanent": true },
+    { "source": "/remento-alternative", "destination": "/remento-review", "permanent": true },
+    { "source": "/remento-vs-tellmeyourstory", "destination": "/remento-review", "permanent": true },
+    { "source": "/life-story-book", "destination": "/what-is-a-life-story-book", "permanent": true },
+    { "source": "/how-to-capture-parents-life-story", "destination": "/blog/how-to-record-your-parents-life-story", "permanent": true },
+    { "source": "/gift-for-someone-who-has-everything", "destination": "/gifts-for-parents-who-have-everything", "permanent": true }
 
   ],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/spa-shell.html" },
-    { "source": "/listen/:id", "destination": "/index.html" }
+    { "source": "/login", "destination": "/spa-shell.html" },
+    { "source": "/register", "destination": "/spa-shell.html" },
+    { "source": "/forgot-password", "destination": "/spa-shell.html" },
+    { "source": "/reset-password", "destination": "/spa-shell.html" },
+    { "source": "/dashboard", "destination": "/spa-shell.html" },
+    { "source": "/account", "destination": "/spa-shell.html" },
+    { "source": "/story/:path*", "destination": "/spa-shell.html" },
+    { "source": "/tell/:path*", "destination": "/spa-shell.html" },
+    { "source": "/listen/:path*", "destination": "/spa-shell.html" },
+    { "source": "/gift/redeem/:path*", "destination": "/spa-shell.html" },
+    { "source": "/admin/:path*", "destination": "/spa-shell.html" }
   ],
   "headers": [
   {

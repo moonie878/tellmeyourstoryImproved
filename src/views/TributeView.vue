@@ -417,6 +417,51 @@
       </div>
     </section>
 
+    <!-- ── Guide + FAQ (visible copy of the FAQPage schema) ──────────────── -->
+    <section class="bg-[#FAF7F4] px-6 py-16 sm:py-20">
+      <div class="mx-auto max-w-3xl">
+        <h2 class="font-display text-2xl font-bold text-stone-900 sm:text-3xl">How to make a memorial tribute video</h2>
+        <ol class="mt-8 space-y-6">
+          <li class="flex gap-4">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#7C5C3B] text-sm font-semibold text-white">1</span>
+            <div>
+              <h3 class="text-base font-semibold text-stone-900">Gather the photos and clips</h3>
+              <p class="mt-1 text-base leading-7 text-stone-600">Choose up to 30 photos and 5 short video clips. A mix works best: childhood, family occasions, everyday moments and recent pictures, roughly in the order of their life.</p>
+            </div>
+          </li>
+          <li class="flex gap-4">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#7C5C3B] text-sm font-semibold text-white">2</span>
+            <div>
+              <h3 class="text-base font-semibold text-stone-900">Add their name, dates and a few words</h3>
+              <p class="mt-1 text-base leading-7 text-stone-600">Your message becomes a quote slide woven through the video. A favourite saying of theirs, or one line about who they were, often says more than a long paragraph.</p>
+            </div>
+          </li>
+          <li class="flex gap-4">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#7C5C3B] text-sm font-semibold text-white">3</span>
+            <div>
+              <h3 class="text-base font-semibold text-stone-900">Choose music, preview, then download</h3>
+              <p class="mt-1 text-base leading-7 text-stone-600">Pick a gentle track or upload a song that meant something to them. Watch the full preview free, and only pay £19.99 if you want to download the HD video to play at the service or share with family.</p>
+            </div>
+          </li>
+        </ol>
+
+        <p class="mt-8 text-base leading-7 text-stone-700">
+          For more help, read our step-by-step guide to
+          <router-link to="/blog/how-to-make-a-memorial-tribute-video" class="font-medium text-[#7C5C3B] underline underline-offset-4 hover:no-underline">making a memorial tribute video</router-link>,
+          our <router-link to="/blog/funeral-slideshow-ideas" class="font-medium text-[#7C5C3B] underline underline-offset-4 hover:no-underline">funeral slideshow ideas</router-link>, or
+          ideas for a <router-link to="/blog/celebration-of-life-video" class="font-medium text-[#7C5C3B] underline underline-offset-4 hover:no-underline">celebration of life video</router-link>.
+        </p>
+
+        <h2 class="mt-14 font-display text-2xl font-bold text-stone-900 sm:text-3xl">Tribute video questions</h2>
+        <div class="mt-6 divide-y divide-stone-200 border-y border-stone-200">
+          <details v-for="faq in tributeFaqs" :key="faq.q" class="py-5">
+            <summary class="cursor-pointer list-none text-base font-semibold text-stone-900">{{ faq.q }}</summary>
+            <p class="mt-3 text-base leading-7 text-stone-600">{{ faq.a }}</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Payment modal ─────────────────────────────────────────────────── -->
     <TributePaymentModal
       :open="showPaymentModal"
@@ -436,11 +481,33 @@ import type { TributeMusicTrack, TributeTransition, TributeSlideDuration, Tribut
 import { supabase } from '../lib/supabase'
 import { track } from '../lib/analytics'
 import { useSeo } from '../composables/useSeo'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
+
+// Shown on the page AND used for FAQPage schema — one array, so the schema can
+// never describe questions a visitor can't see.
+const tributeFaqs: Faq[] = [
+  {
+    q: 'How do I create a memorial tribute video?',
+    a: 'Upload up to 30 photos, add a tribute message, choose background music, and preview your video for free. Download the full HD version without watermark for £19.99.',
+  },
+  {
+    q: 'How much does a tribute video cost?',
+    a: 'Previewing your tribute video is completely free. Downloading the full HD version without a watermark costs £19.99 — a one-time payment with no account required.',
+  },
+  {
+    q: 'Can I use my own music in a tribute video?',
+    a: 'Yes — you can upload your own MP3 file, or choose from a selection of gentle, curated music tracks included in the app.',
+  },
+  {
+    q: 'How long does it take to create a tribute video?',
+    a: 'Most tribute videos are created in under 5 minutes. Upload your photos, add a message and music, and your video is ready to preview instantly.',
+  },
+]
 
 
 useSeo({
   title: 'Create a Memorial Tribute Video | Tell Me Your Story',
-  description: 'Create a beautiful memorial tribute video in minutes. Upload photos, Videos add music, and honour a loved one\'s life. Free to preview — £19.99 to download.',
+  description: 'Create a memorial tribute video in minutes. Upload photos and video clips, add music, and honour a loved one\'s life. Free to preview, £19.99 to download.',
   canonical: 'https://tellmeyourstory.uk/tribute',
   schema: {
     '@context': 'https://schema.org',
@@ -474,43 +541,7 @@ useSeo({
           description: 'Full HD tribute video download. Free watermarked preview available.',
         },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'How do I create a memorial tribute video?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Upload up to 30 photos, add a tribute message, choose background music, and preview your video for free. Download the full HD version without watermark for £19.99.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How much does a tribute video cost?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Previewing your tribute video is completely free. Downloading the full HD version without a watermark costs £19.99 — a one-time payment with no account required.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'Can I use my own music in a tribute video?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Yes — you can upload your own MP3 file, or choose from a selection of gentle, curated music tracks included in the app.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How long does it take to create a tribute video?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Most tribute videos are created in under 5 minutes. Upload your photos, add a message and music, and your video is ready to preview instantly.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(tributeFaqs).mainEntity },
     ],
   },
 })
@@ -1020,6 +1051,7 @@ async function verifyAndGenerate(sessionId: string) {
 </script>
 
 <style scoped>
+.font-display { font-family: 'Playfair Display', Georgia, serif; }
 
 
 .tribute-page { font-family: 'DM Sans', sans-serif; background: #F5F0E8; min-height: 100vh; }

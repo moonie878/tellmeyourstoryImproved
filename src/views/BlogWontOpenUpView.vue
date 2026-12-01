@@ -344,12 +344,34 @@
 
       </div>
     </article>
+    <FaqList :faqs="pageFaqs" />
   </main>
 </template>
 
 <script setup lang="ts">
 import EmailCaptureForm from '../components/Marketing/EmailCaptureForm.vue'
+import FaqList from '../components/seo/FaqList.vue'
+import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { useSeo } from '../composables/useSeo'
+
+const pageFaqs: Faq[] = [
+  {
+    q: 'How do I get my parent to talk about their life?',
+    a: 'Start by telling them plainly why you want to know — most parents have simply never been asked and assume nobody is interested. Then ask specific questions rather than open ones, use photos as conversation starters, and ask side by side rather than face to face. Spread conversations across multiple visits rather than trying to capture everything at once.',
+  },
+  {
+    q: 'Why won\'t my parent talk about their past?',
+    a: 'The most common reasons parents don\'t share their stories are: they\'ve never been asked and assume nobody is interested, they genuinely believe their life isn\'t interesting enough, they don\'t want to burden their children with difficult memories, or they grew up in an era where talking about yourself was considered self-indulgent. None of these are permanent obstacles.',
+  },
+  {
+    q: 'What questions work on a reluctant parent?',
+    a: 'Specific, concrete questions work better than open ones. Try: What was your first car? What did you have for breakfast as a child? What was the naughtiest thing you ever did? What was your first job really like? What was the biggest risk you ever took? These are easy to answer without feeling exposed, and they naturally lead to bigger stories.',
+  },
+  {
+    q: 'How do I get my dad to open up about his life?',
+    a: 'Dads often respond better to questions about what they did rather than how they felt. Ask about work, achievements, cars, risks taken, and practical decisions before moving to more personal territory. Ask side by side — in a car or on a walk — rather than face to face. Start with something easy and follow wherever the conversation leads.',
+  },
+]
 
 useSeo({
   title: 'What to Do When a Parent Won\'t Open Up | Tell Me Your Story',
@@ -374,43 +396,7 @@ useSeo({
         url: 'https://tellmeyourstory.uk/blog/what-to-do-when-a-parent-wont-open-up',
         mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://tellmeyourstory.uk/blog/what-to-do-when-a-parent-wont-open-up' },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'How do I get my parent to talk about their life?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Start by telling them plainly why you want to know — most parents have simply never been asked and assume nobody is interested. Then ask specific questions rather than open ones, use photos as conversation starters, and ask side by side rather than face to face. Spread conversations across multiple visits rather than trying to capture everything at once.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'Why won\'t my parent talk about their past?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'The most common reasons parents don\'t share their stories are: they\'ve never been asked and assume nobody is interested, they genuinely believe their life isn\'t interesting enough, they don\'t want to burden their children with difficult memories, or they grew up in an era where talking about yourself was considered self-indulgent. None of these are permanent obstacles.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'What questions work on a reluctant parent?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Specific, concrete questions work better than open ones. Try: What was your first car? What did you have for breakfast as a child? What was the naughtiest thing you ever did? What was your first job really like? What was the biggest risk you ever took? These are easy to answer without feeling exposed, and they naturally lead to bigger stories.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'How do I get my dad to open up about his life?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Dads often respond better to questions about what they did rather than how they felt. Ask about work, achievements, cars, risks taken, and practical decisions before moving to more personal territory. Ask side by side — in a car or on a walk — rather than face to face. Start with something easy and follow wherever the conversation leads.',
-            },
-          },
-        ],
-      },
+      { '@type': 'FAQPage', mainEntity: faqPageSchema(pageFaqs).mainEntity },
     ],
   },
 })

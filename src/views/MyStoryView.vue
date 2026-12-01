@@ -157,4 +157,22 @@
 
 <script setup lang="ts">
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
+import { useSeo } from '../composables/useSeo'
+import { authorPersonSchema, graph } from '../lib/seoSchema'
+
+// This page is the author profile every guide's Article schema points to
+// (AUTHOR_ID = /my-story#mark). Title and description come from PAGE_SEO.
+useSeo({
+  schema: graph(
+    {
+      '@type': 'AboutPage',
+      '@id': 'https://tellmeyourstory.uk/my-story',
+      url: 'https://tellmeyourstory.uk/my-story',
+      name: 'Why I built Tell Me Your Story',
+      mainEntity: { '@id': 'https://tellmeyourstory.uk/my-story#mark' },
+      about: { '@id': 'https://tellmeyourstory.uk/#organization' },
+    },
+    authorPersonSchema(),
+  ),
+})
 </script>

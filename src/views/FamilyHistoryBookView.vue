@@ -34,7 +34,7 @@
         <div class="mt-6 flex flex-wrap justify-center gap-3">
           <router-link to="/life-story-questions" class="text-xs text-[#7C5C3B] underline hover:no-underline">150 life story questions to ask →</router-link>
           <span class="text-xs text-stone-300">·</span>
-          <router-link to="/how-to-capture-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture a life story →</router-link>
+          <router-link to="/blog/how-to-record-your-parents-life-story" class="text-xs text-[#7C5C3B] underline hover:no-underline">How to capture a life story →</router-link>
         </div>
         <div class="mt-8 grid gap-5 sm:grid-cols-2">
           <div class="rounded-2xl bg-stone-50 p-6 text-left">
