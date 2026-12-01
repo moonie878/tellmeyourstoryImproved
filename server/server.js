@@ -4147,3 +4147,225 @@ app.post('/admin/crm/email-bulk', async (req, res) => {
     crmBulkRunning = false
   }
 })
+// ============================================================================
+// ADMIN OUTREACH
+//
+// Organisations, writers and journalists you might email about the site —
+// charities, hospices, gift-guide writers, local press. Rows come from a
+// research batch you paste in (/admin/outreach → Import). Table and RLS:
+// server/sql/outreach_prospects.sql.
+//
+// The rules, on purpose:
+//   1. Nothing is sent automatically and there is no bulk send. Every email is
+//      read, approved and sent by you, one at a time. Cold email to people who
+//      never signed up is judged one message at a time — by them and by their
+//      spam filters.
+//   2. Only an APPROVED row can be sent, and only once. Sending stamps sent_at;
+//      a second press is refused.
+//   3. "Do not contact" can never be sent to, and anyone who unsubscribed from
+//      any of our emails is skipped too.
+//   4. Opt-out is by reply (the last line of every outreach email says so).
+//      Mark the row "do_not_contact" when someone asks.
+// ============================================================================
+
+const OUTREACH_FROM = 'Mark Griffiths <mark-griffiths@tellmeyourstory.uk>'
+const OUTREACH_REPLY_TO = 'mark-griffiths@tellmeyourstory.uk'
+const OUTREACH_STATUSES = ['draft', 'approved', 'sent', 'replied', 'declined', 'do_not_contact']
+const OUTREACH_CATEGORIES = ['dementia_care', 'bereavement', 'gift_guides', 'local_press', 'other']
+const OUTREACH_EDITABLE = ['org_name', 'contact_name', 'email', 'subject', 'body', 'notes', 'status', 'pitch_page']
+const OUTREACH_IMPORT_MAX = 200
+
+function outreachEmailOk(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())
+}
+
+/** Plain text → simple HTML: paragraphs, line breaks and clickable links. */
+function outreachHtml(body) {
+  const paras = String(body).trim().split(/\n{2,}/).map((p) => {
+    const safe = escapeHtml(p).replace(/\n/g, '<br>')
+    const linked = safe.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#7C5C3B;">$1</a>')
+    return `<p style="margin:0 0 14px;">${linked}</p>`
+  })
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1C1917;max-width:600px;">${paras.join('')}</div>`
+}
+
+app.get('/admin/outreach', async (req, res) => {
+  const admin = await requireAdmin(req, res)
+  if (!admin) return
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('outreach_prospects')
+      .select('*')
+      .order('created_at', { ascending: false })
+    if (error) throw error
+    res.json({ rows: data, statuses: OUTREACH_STATUSES, categories: OUTREACH_CATEGORIES })
+  } catch (err) {
+    console.error('Outreach list error:', err.message)
+    const missing = /outreach_prospects/i.test(err.message) && /does not exist|could not find/i.test(err.message)
+    res.status(500).json({
+      error: missing
+        ? 'The outreach_prospects table does not exist yet — run server/sql/outreach_prospects.sql in Supabase'
+        : 'Could not load outreach',
+    })
+  }
+})
+
+// Paste in a research batch (JSON array). Rows whose address is already in the
+// table are skipped, so importing the same batch twice is harmless.
+app.post('/admin/outreach/import', async (req, res) => {
+  const admin = await requireAdmin(req, res)
+  if (!admin) return
+  try {
+    const { rows, batch } = req.body || {}
+    if (!Array.isArray(rows) || !rows.length) return res.status(400).json({ error: 'Need a non-empty array of rows' })
+    if (rows.length > OUTREACH_IMPORT_MAX) return res.status(400).json({ error: `At most ${OUTREACH_IMPORT_MAX} rows at once` })
+
+    const { data: existing, error: exErr } = await supabaseAdmin.from('outreach_prospects').select('email')
+    if (exErr) throw exErr
+    const have = new Set((existing || []).map((r) => r.email.toLowerCase()))
+
+    const clean = []
+    const skipped = []
+    for (const r of rows) {
+      const email = String(r.email || '').trim()
+      if (!r.org_name || !outreachEmailOk(email) || !r.subject || !r.body || !r.source_url) {
+        skipped.push({ org_name: r.org_name || '(no name)', reason: 'missing org, valid email, subject, body or source_url' })
+        continue
+      }
+      if (have.has(email.toLowerCase())) {
+        skipped.push({ org_name: r.org_name, reason: 'already in the list' })
+        continue
+      }
+      have.add(email.toLowerCase())
+      clean.push({
+        org_name: String(r.org_name).slice(0, 200),
+        category: OUTREACH_CATEGORIES.includes(r.category) ? r.category : 'other',
+        contact_name: r.contact_name || null,
+        email,
+        website: r.website || null,
+        source_url: String(r.source_url),
+        email_verified: r.email_verified === true,
+        why_fit: r.why_fit || null,
+        pitch_page: r.pitch_page || null,
+        offer: r.offer || null,
+        subject: String(r.subject).slice(0, 300),
+        body: String(r.body).slice(0, 10000),
+        batch: batch ? String(batch).slice(0, 100) : null,
+        status: 'draft',
+      })
+    }
+
+    if (clean.length) {
+      const { error } = await supabaseAdmin.from('outreach_prospects').insert(clean)
+      if (error) throw error
+    }
+    console.log('Outreach import:', clean.length, 'added,', skipped.length, 'skipped')
+    res.json({ ok: true, added: clean.length, skipped })
+  } catch (err) {
+    console.error('Outreach import error:', err.message)
+    res.status(500).json({ error: 'Could not import' })
+  }
+})
+
+// Edit a row: the email text, the address, notes or its status.
+app.post('/admin/outreach/:id/update', async (req, res) => {
+  const admin = await requireAdmin(req, res)
+  if (!admin) return
+  try {
+    const patch = {}
+    for (const key of OUTREACH_EDITABLE) {
+      if (req.body && key in req.body) patch[key] = req.body[key]
+    }
+    if ('status' in patch && !OUTREACH_STATUSES.includes(patch.status)) {
+      return res.status(400).json({ error: 'Unknown status' })
+    }
+    // "Sent" is only ever set by actually sending.
+    if (patch.status === 'sent') return res.status(400).json({ error: 'Use Send to mark a row as sent' })
+    if ('email' in patch && !outreachEmailOk(patch.email)) {
+      return res.status(400).json({ error: 'That email address does not look valid' })
+    }
+
+    const { data: row, error: getErr } = await supabaseAdmin
+      .from('outreach_prospects').select('*').eq('id', req.params.id).maybeSingle()
+    if (getErr) throw getErr
+    if (!row) return res.status(404).json({ error: 'Not found' })
+    if (row.sent_at && ['subject', 'body', 'email'].some((k) => k in patch)) {
+      return res.status(409).json({ error: 'This one has already been sent — the email can no longer be edited' })
+    }
+    // A changed address is no longer the one they published.
+    if ('email' in patch) {
+      patch.email = String(patch.email).trim()
+      if (patch.email.toLowerCase() !== row.email.toLowerCase()) patch.email_verified = false
+    }
+    // Editing an approved email sends it back to draft, so you approve exactly what goes out.
+    if (row.status === 'approved' && ['subject', 'body', 'email'].some((k) => k in patch) && !('status' in patch)) {
+      patch.status = 'draft'
+    }
+
+    patch.updated_at = new Date().toISOString()
+    const { data, error } = await supabaseAdmin
+      .from('outreach_prospects').update(patch).eq('id', req.params.id).select().single()
+    if (error) throw error
+    res.json({ ok: true, row: data })
+  } catch (err) {
+    console.error('Outreach update error:', err.message)
+    res.status(500).json({ error: /duplicate key/i.test(err.message) ? 'Another row already uses that address' : 'Could not save' })
+  }
+})
+
+// Send one. { test: true } sends it to you instead, marked [TEST].
+app.post('/admin/outreach/:id/send', async (req, res) => {
+  const admin = await requireAdmin(req, res)
+  if (!admin) return
+  try {
+    const { data: row, error } = await supabaseAdmin
+      .from('outreach_prospects').select('*').eq('id', req.params.id).maybeSingle()
+    if (error) throw error
+    if (!row) return res.status(404).json({ error: 'Not found' })
+
+    if (req.body?.test) {
+      await resend.emails.send({
+        from: OUTREACH_FROM,
+        to: admin.email,
+        replyTo: OUTREACH_REPLY_TO,
+        subject: `[TEST] ${row.subject}`,
+        text: row.body,
+        html: outreachHtml(row.body),
+      })
+      return res.json({ ok: true, test: true, to: admin.email })
+    }
+
+    if (row.status === 'do_not_contact') return res.status(403).json({ error: 'Marked do not contact' })
+    if (row.sent_at) {
+      return res.status(409).json({ error: `Already sent on ${new Date(row.sent_at).toLocaleDateString('en-GB')}` })
+    }
+    if (row.status !== 'approved') return res.status(400).json({ error: 'Approve it first' })
+    if (await isUnsubscribed(row.email)) {
+      return res.status(403).json({ error: 'That address has unsubscribed from our emails' })
+    }
+
+    const sent = await resend.emails.send({
+      from: OUTREACH_FROM,
+      to: row.email,
+      replyTo: OUTREACH_REPLY_TO,
+      subject: row.subject,
+      text: row.body,
+      html: outreachHtml(row.body),
+    })
+    if (sent?.error) throw new Error(sent.error.message || 'Resend refused the email')
+
+    const now = new Date().toISOString()
+    const { data: updated, error: upErr } = await supabaseAdmin
+      .from('outreach_prospects')
+      .update({ status: 'sent', sent_at: now, updated_at: now, resend_id: sent?.data?.id || null })
+      .eq('id', row.id)
+      .select()
+      .single()
+    if (upErr) console.error('Outreach: sent but could not mark as sent:', row.id, upErr.message)
+    console.log('Outreach sent:', row.org_name, '->', row.email)
+    res.json({ ok: true, row: updated || { ...row, status: 'sent', sent_at: now } })
+  } catch (err) {
+    console.error('Outreach send error:', err.message)
+    res.status(500).json({ error: 'Could not send it' })
+  }
+})

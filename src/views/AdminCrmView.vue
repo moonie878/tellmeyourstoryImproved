@@ -6,7 +6,9 @@
       <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
         <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Admin</p>
+            <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">
+              Admin · <router-link to="/admin/outreach" class="underline hover:no-underline">Outreach</router-link>
+            </p>
             <h1 class="mt-2 font-display text-2xl font-bold tracking-[-0.02em] text-stone-900 sm:text-3xl">
               People
             </h1>
