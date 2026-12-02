@@ -15,7 +15,8 @@
 // ─── Where the hardcover numbers come from ───────────────────────────────────
 //
 // Lulu's cover template for 0600X0900.FC.PRE.CW.080CW444.GXX at 66 pages
-// (w48pvz9-cover-template.pdf) states:
+// (kept at scripts/fixtures/lulu-hardcover-6x9-66p-template.pdf; originally
+// downloaded as w48pvz9-cover-template.pdf) states:
 //
 //     TOTAL DOCUMENT SIZE (with wrap)  14" x 10.75"  (355.6mm x 273.05mm)
 //     BOOK TRIM SIZE (= the board)     6.25" x 9.5"  (158.75mm x 241.3mm)
@@ -38,7 +39,7 @@
 //   October: wrap 19.05mm with an assumed 3.175mm (1/8in) board overhang —
 //   still 3.175mm toward the spine. Lulu's overhang is 6.35mm (1/4in).
 //   6 Oct: wrap 15.875, overhang 6.35, safe 15.875, read off the template.
-//   December: constants moved here and shared; safe margin enforced on every
+//   December (see docs/cover-fix-2026-12.md): constants moved here and shared; safe margin enforced on every
 //   line of text and image; geometry proven by `npm run test:cover`.
 //
 // WARNING — softcover and dustjacket have NOT been checked against a template.

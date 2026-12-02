@@ -11,7 +11,7 @@
  *      embedded font's /W table, ascent/descent from its FontDescriptor, text
  *      from its ToUnicode map. Nothing is taken from the generator's own maths.
  *   3. Compares them with Lulu's template numbers, which are typed in below
- *      from w48pvz9-cover-template.pdf and deliberately NOT imported from
+ *      from scripts/fixtures/lulu-hardcover-6x9-66p-template.pdf and deliberately NOT imported from
  *      src/lib/coverSpec.ts — otherwise a wrong constant would agree with
  *      itself and pass, which is exactly how three misprints got through.
  *
@@ -38,12 +38,12 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT  = path.join(ROOT, 'scripts', 'output')
 const MM_PER_PT = 25.4 / 72
-const TOL = 0.3     // mm — centring tolerance from COVER-FIX.md
+const TOL = 0.3     // mm — centring tolerance from docs/cover-fix-2026-12.md
 const EPS = 0.01    // mm — "inside the line" tolerance for rounding
 
 // ─── Lulu's numbers — typed in from the template, not imported ───────────────
 //
-// Hardcover case wrap, from w48pvz9-cover-template.pdf
+// Hardcover case wrap, from scripts/fixtures/lulu-hardcover-6x9-66p-template.pdf
 // (0600X0900.FC.PRE.CW.080CW444.GXX, 66 pages):
 //   wrap area 0.625in, board ("book trim") 6.25 x 9.5in, safety 0.625in from
 //   the wrap edge, i.e. from the board edge.
@@ -60,10 +60,10 @@ const SUBTITLE = 'A life in her own words'
 const CASES = [
   {
     name: 'hardcover-66p',
-    note: "Lulu's template case (sheet and spine from w48pvz9-cover-template.pdf)",
+    note: "Lulu's template case (sheet and spine from scripts/fixtures/lulu-hardcover-6x9-66p-template.pdf)",
     binding: 'hardcover', pages: 66, sheetW: 355.6, sheetH: 273.05, spine: 6.35,
     title: TITLE, subtitle: SUBTITLE, image: true,
-    // The four numbers COVER-FIX.md asks for, asserted literally.
+    // The four numbers docs/cover-fix-2026-12.md asks for, asserted literally.
     expect: { frontCX: 260.35, backCX: 95.25, spineCX: 177.8, cy: 136.525 },
     png: true,
   },
@@ -85,7 +85,7 @@ const CASES = [
   },
   {
     name: 'hardcover-160p',
-    note: "thick book — sheet 365.12mm as Lulu's API returned it for 160 pages (cover-hardcover-160p.pdf)",
+    note: "thick book — sheet 365.12mm as Lulu's API returned it for 160 pages (from an October 2026 cover PDF)",
     binding: 'hardcover', pages: 160, sheetW: 365.12, sheetH: 273.05, spine: 15.87,
     title: TITLE, subtitle: SUBTITLE, image: true,
   },
