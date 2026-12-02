@@ -41,28 +41,24 @@
  * The board overhangs the page by 6.35mm (0.25in), not 3.175mm, and the boards
  * butt straight onto the spine folds — there is no joint gap.
  *
- * Softcover and dustjacket values below are NOT verified against templates.
+ * All binding constants and panel edges come from src/lib/coverSpec.ts — the
+ * same module the generator uses — so these guide lines cannot drift from the
+ * layout. That is also why they cannot catch a wrong constant on their own:
+ * compare against the template (4th argument), or run `npm run test:cover`,
+ * which checks the layout against Lulu's template numbers.
+ *
+ * Softcover and dustjacket values are NOT verified against templates.
  * Do the same exercise for those before trusting a printed one.
  */
 
 import { readFile, writeFile } from 'fs/promises'
 import { PDFDocument, rgb } from 'pdf-lib'
+import {
+  TRIM_W, TRIM_H, EDGE_ALLOWANCE, BOARD_OVERHANG, coverGeometry, spineFromSheet,
+} from '../src/lib/coverSpec.ts'
 
 const PT_PER_MM = 72 / 25.4
 const mm = (v) => v * PT_PER_MM
-
-const TRIM_W = 152.4   // 6in page
-const TRIM_H = 228.6   // 9in page
-const FLAP_W = 76.2    // 3in
-
-/** Per-side sheet allowance — must match EDGE_ALLOWANCE. */
-const SHEET_EDGE = { softcover: 3.175, hardcover: 22.225, dustjacket: 3.175 }
-/** Per-side loss — must match LOST_EDGE. Where the visible cover begins. */
-const LOST_EDGE  = { softcover: 3.175, hardcover: 15.875, dustjacket: 3.175 }
-/** Board overhang beyond the page — must match BOARD_OVERHANG. */
-const OVERHANG   = { softcover: 0,     hardcover: 6.35,   dustjacket: 0 }
-/** Safety margin inside the visible edge — must match SAFE_MARGIN. */
-const SAFE       = { softcover: 8,     hardcover: 15.875, dustjacket: 8 }
 
 const [, , file, bindingArg = 'softcover', spineArg, templateArg] = process.argv
 
@@ -72,16 +68,13 @@ if (!file) {
 }
 
 const binding = bindingArg.toLowerCase()
-if (!SHEET_EDGE[binding]) {
+if (EDGE_ALLOWANCE[binding] === undefined) {
   console.error(`Unknown binding "${bindingArg}". Use softcover, hardcover or dustjacket.`)
   process.exit(1)
 }
 
-const sheetEdge = SHEET_EDGE[binding]
-const lostEdge  = LOST_EDGE[binding]
-const overhang  = OVERHANG[binding]
-const safe      = SAFE[binding]
-const flap      = binding === 'dustjacket' ? FLAP_W : 0
+const sheetEdge = EDGE_ALLOWANCE[binding]
+const overhang  = BOARD_OVERHANG[binding]
 
 const bytes = await readFile(file)
 const pdf   = await PDFDocument.load(bytes)
@@ -96,24 +89,15 @@ const wMm = page.getWidth()  / PT_PER_MM
 const hMm = page.getHeight() / PT_PER_MM
 
 // Spine from the SHEET allowance — this one is about the PDF, not the book.
-const spine = spineArg ? parseFloat(spineArg) : wMm - sheetEdge * 2 - flap * 2 - TRIM_W * 2
+const spine = spineArg ? parseFloat(spineArg) : spineFromSheet(wMm, binding)
 
-const spineLeft  = (wMm - spine) / 2
-const spineRight = spineLeft + spine
-
-// Panels run from the spine fold out to the VISIBLE edge.
-const backLeft   = lostEdge + flap
-const backRight  = spineLeft
-const frontLeft  = spineRight
-const frontRight = wMm - lostEdge - flap
-const panelW     = frontRight - frontLeft
+const g = coverGeometry(wMm, hMm, spine, binding)
+const {
+  edge: lostEdge, safe, flap, spineLeft, spineRight,
+  backLeft, backRight, frontLeft, frontRight, panelW, backCX, frontCX,
+  contentTop, contentBot,
+} = g
 const expectedPanel = TRIM_W + overhang
-
-const backCX  = (backLeft + backRight) / 2
-const frontCX = (frontLeft + frontRight) / 2
-
-const contentTop = lostEdge + safe
-const contentBot = hMm - lostEdge - safe
 
 console.log(`\nCover: ${file}`)
 console.log(`Binding: ${binding}  ·  sheet allowance ${sheetEdge}mm/side  ·  wrap ${lostEdge}mm/side  ·  safe ${safe}mm\n`)
@@ -210,9 +194,11 @@ if (flap) {
   vline(frontRight, BLUE, [4, 3])
 }
 
-// Safe margins
-vline(lostEdge + safe, GREEN, [2, 3])
-vline(wMm - lostEdge - safe, GREEN, [2, 3])
+// Safe margins — inside every panel edge, the spine edges included
+vline(backLeft + safe, GREEN, [2, 3])
+vline(backRight - safe, GREEN, [2, 3])
+vline(frontLeft + safe, GREEN, [2, 3])
+vline(frontRight - safe, GREEN, [2, 3])
 hline(contentTop, GREEN, [2, 3])
 hline(contentBot, GREEN, [2, 3])
 

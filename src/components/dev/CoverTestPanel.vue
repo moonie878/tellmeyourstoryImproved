@@ -88,6 +88,7 @@
 import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { generateCoverPDF, resolveSpineMm, type BindingType } from '../../lib/generateCoverPDF'
+import { EDGE_ALLOWANCE } from '../../lib/coverSpec'
 
 const POD_IDS: Record<BindingType, string> = {
   softcover:  '0600X0900.FC.STD.PB.060UW444.MXX',
@@ -114,9 +115,8 @@ const fileName = computed(
   () => `cover-${binding.value}-${pageCount.value}p.pdf`,
 )
 
-const EDGE: Record<BindingType, number> = {
-  softcover: 3.175, hardcover: 22.225, dustjacket: 3.175,
-}
+// Per-side SHEET allowance, from the shared Lulu spec.
+const EDGE = EDGE_ALLOWANCE
 
 /** Visible panel width implied by the sheet and spine — should land on 152.40mm. */
 const panelW = computed(() => {

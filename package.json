@@ -8,7 +8,8 @@
     "build": "vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
     "indexnow": "node scripts/indexnow.mjs",
-    "page-dates": "node scripts/generate-page-dates.mjs"
+    "page-dates": "node scripts/generate-page-dates.mjs",
+    "test:cover": "node scripts/test-cover-geometry.mjs"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

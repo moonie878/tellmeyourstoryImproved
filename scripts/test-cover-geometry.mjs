@@ -1,0 +1,568 @@
+/**
+ * scripts/test-cover-geometry.mjs   —   npm run test:cover
+ *
+ * Proves the printed cover will line up with Lulu's template, without calling
+ * Lulu. For each case it:
+ *
+ *   1. Generates a real cover PDF with src/lib/generateCoverPDF.ts (loaded
+ *      through Vite, as the app does), from the sheet and spine Lulu returns.
+ *   2. Reads every line of text, every image and every stroked rule back OUT
+ *      OF THE PDF — positions from the content stream, glyph widths from the
+ *      embedded font's /W table, ascent/descent from its FontDescriptor, text
+ *      from its ToUnicode map. Nothing is taken from the generator's own maths.
+ *   3. Compares them with Lulu's template numbers, which are typed in below
+ *      from w48pvz9-cover-template.pdf and deliberately NOT imported from
+ *      src/lib/coverSpec.ts — otherwise a wrong constant would agree with
+ *      itself and pass, which is exactly how three misprints got through.
+ *
+ * Asserts, per case:
+ *   - the sheet Lulu gave matches the template's arithmetic
+ *   - front, back and spine content are centred on Lulu's board/spine centres
+ *     (±0.3mm), and the front block on the board's vertical centre
+ *   - every text line is centred on its panel (±0.3mm)
+ *   - every text line, image and rule is inside Lulu's safety line
+ *
+ * Writes the PDFs to scripts/output/, plus cover-check.png: the 66-page
+ * hardcover with Lulu's template guides drawn on top (Windows only — it uses
+ * the built-in Windows PDF renderer via scripts/render-pdf-png.ps1).
+ */
+
+import { mkdir, readFile, writeFile } from 'fs/promises'
+import { execFileSync } from 'child_process'
+import { fileURLToPath } from 'url'
+import path from 'path'
+import zlib from 'zlib'
+import { createServer } from 'vite'
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const OUT  = path.join(ROOT, 'scripts', 'output')
+const MM_PER_PT = 25.4 / 72
+const TOL = 0.3     // mm — centring tolerance from COVER-FIX.md
+const EPS = 0.01    // mm — "inside the line" tolerance for rounding
+
+// ─── Lulu's numbers — typed in from the template, not imported ───────────────
+//
+// Hardcover case wrap, from w48pvz9-cover-template.pdf
+// (0600X0900.FC.PRE.CW.080CW444.GXX, 66 pages):
+//   wrap area 0.625in, board ("book trim") 6.25 x 9.5in, safety 0.625in from
+//   the wrap edge, i.e. from the board edge.
+const LULU = {
+  hardcover: { wrap: 15.875, boardW: 158.75, boardH: 241.3, safety: 15.875, verified: true },
+  // Softcover: NOT from a Lulu template. 0.125in bleed on a 6x9in page is
+  // Lulu's published standard; the 8mm safety margin is our own choice.
+  softcover: { wrap: 3.175, boardW: 152.4, boardH: 228.6, safety: 8, verified: false },
+}
+
+const TITLE = "Dorothy's Story"
+const SUBTITLE = 'A life in her own words'
+
+const CASES = [
+  {
+    name: 'hardcover-66p',
+    note: "Lulu's template case (sheet and spine from w48pvz9-cover-template.pdf)",
+    binding: 'hardcover', pages: 66, sheetW: 355.6, sheetH: 273.05, spine: 6.35,
+    title: TITLE, subtitle: SUBTITLE, image: true,
+    // The four numbers COVER-FIX.md asks for, asserted literally.
+    expect: { frontCX: 260.35, backCX: 95.25, spineCX: 177.8, cy: 136.525 },
+    png: true,
+  },
+  {
+    name: 'hardcover-66p-text-only',
+    note: 'same sheet, no cover image (the fallback layout)',
+    binding: 'hardcover', pages: 66, sheetW: 355.6, sheetH: 273.05, spine: 6.35,
+    title: TITLE, subtitle: SUBTITLE, image: false,
+    expect: { frontCX: 260.35, backCX: 95.25, spineCX: 177.8, cy: 136.525 },
+  },
+  {
+    name: 'hardcover-66p-long-title',
+    note: 'same sheet, very long title and subtitle (must wrap/shrink, not cross)',
+    binding: 'hardcover', pages: 66, sheetW: 355.6, sheetH: 273.05, spine: 6.35,
+    title: 'The Remarkable Life and Times of Margaret Elizabeth Thompson-Whitfield of Southampton',
+    subtitle: 'Ninety-one years of family, friendship, wartime evacuations, dance halls, three grandchildren and one very stubborn tortoise',
+    image: true,
+    expect: { frontCX: 260.35, backCX: 95.25, spineCX: 177.8, cy: 136.525 },
+  },
+  {
+    name: 'hardcover-160p',
+    note: "thick book — sheet 365.12mm as Lulu's API returned it for 160 pages (cover-hardcover-160p.pdf)",
+    binding: 'hardcover', pages: 160, sheetW: 365.12, sheetH: 273.05, spine: 15.87,
+    title: TITLE, subtitle: SUBTITLE, image: true,
+  },
+  {
+    name: 'hardcover-300p',
+    note: 'thicker book — spine 23.81mm (0.9375in) is ASSUMED, not from Lulu; replace with Lulu\'s figure',
+    binding: 'hardcover', pages: 300, sheetW: 2 * 15.875 + 2 * 158.75 + 23.81, sheetH: 273.05, spine: 23.81,
+    title: TITLE, subtitle: SUBTITLE, image: true,
+  },
+  {
+    name: 'softcover-66p',
+    note: 'softcover path (bleed/safety unverified against a Lulu template)',
+    binding: 'softcover', pages: 66, sheetW: 2 * 152.4 + 2 * 3.175 + 3.78, sheetH: 228.6 + 2 * 3.175, spine: 3.78,
+    title: TITLE, subtitle: SUBTITLE, image: true,
+  },
+  {
+    name: 'softcover-300p',
+    note: 'softcover with a lettered spine (spine from the generator\'s page-count fallback)',
+    binding: 'softcover', pages: 300, sheetW: 2 * 152.4 + 2 * 3.175 + 17.16, sheetH: 228.6 + 2 * 3.175, spine: 17.16,
+    title: TITLE, subtitle: SUBTITLE, image: false,
+  },
+]
+
+// ─── Browser stand-ins, just enough for the cover image path ─────────────────
+
+function jpegSize(dataUrl) {
+  const b = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
+  let i = 2
+  while (i < b.length) {
+    if (b[i] !== 0xff) { i++; continue }
+    const m = b[i + 1]
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) }
+    }
+    i += 2 + b.readUInt16BE(i + 2)
+  }
+  return null
+}
+
+class FakeImage {
+  constructor() { this.width = 0; this.height = 0; this.onload = null; this.onerror = null; this._src = '' }
+  get src() { return this._src }
+  set src(v) {
+    this._src = v
+    setTimeout(() => {
+      const d = jpegSize(v)
+      if (!d) return this.onerror?.(new Error('not a JPEG'))
+      this.width = d.w; this.height = d.h
+      this.onload?.()
+    })
+  }
+}
+globalThis.Image = FakeImage
+globalThis.document = {
+  // compressImage() draws onto a canvas and re-encodes; here it passes the JPEG through.
+  createElement: () => {
+    let last = ''
+    return { width: 0, height: 0, getContext: () => ({ drawImage: (img) => { last = img.src } }), toDataURL: () => last }
+  },
+}
+
+// ─── Minimal PDF reader for jsPDF output ─────────────────────────────────────
+
+function readPdf(buf) {
+  const src = buf.toString('latin1')
+  const objs = new Map()
+  for (const m of src.matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/g)) objs.set(+m[1], m[2])
+
+  const streamOf = (body) => {
+    const m = body.match(/stream\r?\n([\s\S]*?)\r?\nendstream/)
+    if (!m) return ''
+    const raw = Buffer.from(m[1], 'latin1')
+    return /\/FlateDecode/.test(body) ? zlib.inflateSync(raw).toString('latin1') : m[1]
+  }
+  const ref = (body, key) => { const m = body.match(new RegExp(`/${key}\\s+(\\d+) 0 R`)); return m ? +m[1] : null }
+
+  const pageBody = [...objs.values()].find((b) => /\/Type\s*\/Page\b/.test(b))
+  const mb = pageBody.match(/\/MediaBox\s*\[([^\]]+)\]/)[1].trim().split(/\s+/).map(Number)
+  const pageH = mb[3]
+  const resBody = objs.get(ref(pageBody, 'Resources')) ?? pageBody
+  const content = streamOf(objs.get(ref(pageBody, 'Contents')))
+
+  const fonts = {}
+  const fontDict = resBody.match(/\/Font\s*<<([\s\S]*?)>>/)
+  for (const m of (fontDict?.[1] ?? '').matchAll(/\/(\w+)\s+(\d+) 0 R/g)) {
+    const f = objs.get(+m[2])
+    const desc = f.match(/\/DescendantFonts\s*\[\s*(\d+) 0 R/)
+    if (!desc) continue
+    const cid = objs.get(+desc[1])
+    const fd = objs.get(ref(cid, 'FontDescriptor'))
+    const widths = new Map()
+    const wTok = (cid.match(/\/W\s*\[([\s\S]*)\]/)?.[1] ?? '').match(/\[|\]|-?\d+(?:\.\d+)?/g) ?? []
+    for (let i = 0; i < wTok.length;) {
+      const c = +wTok[i++]
+      if (wTok[i] === '[') {
+        i++
+        let k = 0
+        while (wTok[i] !== ']') widths.set(c + k++, +wTok[i++])
+        i++
+      } else {
+        const last = +wTok[i++]; const w = +wTok[i++]
+        for (let g = c; g <= last; g++) widths.set(g, w)
+      }
+    }
+    const uni = new Map()
+    const cmap = streamOf(objs.get(ref(f, 'ToUnicode')) ?? '')
+    for (const blk of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+      for (const p of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
+        uni.set(parseInt(p[1], 16), String.fromCodePoint(parseInt(p[2], 16)))
+      }
+    }
+    for (const blk of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+      for (const p of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
+        const a = parseInt(p[1], 16); const b = parseInt(p[2], 16); const u = parseInt(p[3], 16)
+        for (let g = a; g <= b; g++) uni.set(g, String.fromCodePoint(u + g - a))
+      }
+    }
+    fonts[m[1]] = {
+      widths,
+      dw: +(cid.match(/\/DW\s+(\d+)/)?.[1] ?? 1000),
+      ascent: +fd.match(/\/Ascent\s+(-?[\d.]+)/)[1] / 1000,
+      descent: -fd.match(/\/Descent\s+(-?[\d.]+)/)[1] / 1000,
+      uni,
+    }
+  }
+
+  // Tokenise and interpret the content stream.
+  const toks = content.match(/%[^\n]*|\/[^\s/<>[\]()]+|<[0-9a-fA-F\s]*>|\((?:\\.|[^\\)])*\)|\[|\]|[-+]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*]+/g) ?? []
+  const mul = (m, n) => [
+    m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+    m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+    m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5],
+  ]
+  const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+  const toMm = ([x, y]) => [x * MM_PER_PT, (pageH - y) * MM_PER_PT]
+  const bbox = (pts) => {
+    const xs = pts.map((p) => p[0]); const ys = pts.map((p) => p[1])
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
+  }
+
+  const items = []   // { kind: 'text'|'image'|'stroke', box (mm, y down), text?, size? }
+  let ctm = [1, 0, 0, 1, 0, 0]
+  let lw = 1
+  const stack = []
+  let font = null; let size = 0; let tm = null; let lm = null; let lead = 0
+  let pathPts = []; let segs = 0; let curved = false
+  let ops = []
+
+  for (const t of toks) {
+    if (t[0] === '%') continue
+    if (!/^[A-Za-z'"*]+$/.test(t)) { ops.push(t); continue }
+    const n = (i) => +ops[i]
+    switch (t) {
+      case 'q': stack.push({ ctm, lw }); break
+      case 'Q': ({ ctm, lw } = stack.pop()); break
+      case 'cm': ctm = mul(ops.map(Number), ctm); break
+      case 'w': lw = n(0); break
+      case 'BT': tm = lm = [1, 0, 0, 1, 0, 0]; break
+      case 'Tf': font = fonts[ops[0].slice(1)]; size = n(1); break
+      case 'TL': lead = n(0); break
+      case 'Td': lm = mul([1, 0, 0, 1, n(0), n(1)], lm); tm = lm; break
+      case 'Tm': lm = tm = ops.map(Number); break
+      case 'T*': lm = mul([1, 0, 0, 1, 0, -lead], lm); tm = lm; break
+      case 'Tj': {
+        if (!font) break
+        const hex = ops[0].replace(/[<>\s]/g, '')
+        let w = 0; let text = ''
+        for (let i = 0; i < hex.length; i += 4) {
+          const gid = parseInt(hex.slice(i, i + 4), 16)
+          w += (font.widths.get(gid) ?? font.dw) / 1000
+          text += font.uni.get(gid) ?? '?'
+        }
+        const m = mul(mul([size, 0, 0, size, 0, 0], tm), ctm)
+        const box = bbox([[0, -font.descent], [w, -font.descent], [0, font.ascent], [w, font.ascent]]
+          .map(([x, y]) => toMm(apply(m, x, y))))
+        items.push({ kind: 'text', text, size, box })
+        tm = mul([1, 0, 0, 1, w * size, 0], tm)
+        break
+      }
+      case 'm': pathPts.push(apply(ctm, n(0), n(1))); break
+      case 'l': pathPts.push(apply(ctm, n(0), n(1))); segs++; break
+      case 'c': for (let i = 0; i < 6; i += 2) pathPts.push(apply(ctm, n(i), n(i + 1))); segs++; curved = true; break
+      case 're': {
+        const [x, y, w, h] = ops.map(Number)
+        pathPts.push(...[[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([a, b]) => apply(ctm, a, b)))
+        segs += 4
+        break
+      }
+      case 'S': case 's': case 'B': case 'b': case 'B*': case 'b*': {
+        if (pathPts.length) {
+          const b = bbox(pathPts.map(toMm))
+          const half = (lw * MM_PER_PT) / 2
+          // A single straight segment has butt caps: it only grows across its length.
+          const straight = segs === 1 && !curved
+          const horiz = straight && b.y1 - b.y0 < 1e-6
+          const vert = straight && b.x1 - b.x0 < 1e-6
+          items.push({
+            kind: 'stroke',
+            box: {
+              x0: b.x0 - (horiz ? 0 : half), x1: b.x1 + (horiz ? 0 : half),
+              y0: b.y0 - (vert ? 0 : half), y1: b.y1 + (vert ? 0 : half),
+            },
+            vertical: vert,
+          })
+        }
+        pathPts = []; segs = 0; curved = false
+        break
+      }
+      case 'f': case 'F': case 'f*': case 'n':
+        pathPts = []; segs = 0; curved = false
+        break
+      case 'Do':
+        items.push({ kind: 'image', box: bbox([[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => toMm(apply(ctm, x, y)))) })
+        break
+    }
+    ops = []
+  }
+
+  return { widthMm: mb[2] * MM_PER_PT, heightMm: mb[3] * MM_PER_PT, items }
+}
+
+// ─── Checks ──────────────────────────────────────────────────────────────────
+
+const union = (boxes) => ({
+  x0: Math.min(...boxes.map((b) => b.x0)), x1: Math.max(...boxes.map((b) => b.x1)),
+  y0: Math.min(...boxes.map((b) => b.y0)), y1: Math.max(...boxes.map((b) => b.y1)),
+})
+const cx = (b) => (b.x0 + b.x1) / 2
+const cy = (b) => (b.y0 + b.y1) / 2
+const f2 = (v) => v.toFixed(2)
+const f3 = (v) => v.toFixed(3)
+
+/** Lulu's board, spine and safety lines for this sheet, from the template numbers above. */
+function luluLines(c) {
+  const L = LULU[c.binding]
+  const spineLeft = (c.sheetW - c.spine) / 2
+  const spineRight = spineLeft + c.spine
+  return {
+    L,
+    spineLeft, spineRight, spineCX: c.sheetW / 2,
+    back:  { x0: L.wrap, x1: L.wrap + L.boardW },
+    front: { x0: c.sheetW - L.wrap - L.boardW, x1: c.sheetW - L.wrap },
+    top: L.wrap, bot: c.sheetH - L.wrap, cy: c.sheetH / 2,
+    safeTop: L.wrap + L.safety, safeBot: c.sheetH - L.wrap - L.safety,
+  }
+}
+
+function checkCase(c, pdf) {
+  const fails = []
+  const lines = []
+  const say = (s) => lines.push(s)
+  const near = (label, got, want) => {
+    const d = got - want
+    const ok = Math.abs(d) <= TOL
+    say(`    ${ok ? 'ok  ' : 'FAIL'} ${label.padEnd(30)} ${f3(got).padStart(8)}  want ${f3(want).padStart(8)}  (${d >= 0 ? '+' : ''}${f3(d)})`)
+    if (!ok) fails.push(`${label}: ${f3(got)} vs ${f3(want)}`)
+  }
+
+  const g = luluLines(c)
+
+  // Sheet must agree with the template's arithmetic, or nothing else means anything.
+  const wantW = 2 * g.L.wrap + 2 * g.L.boardW + c.spine
+  const wantH = 2 * g.L.wrap + g.L.boardH
+  if (Math.abs(pdf.widthMm - wantW) > 0.05 || Math.abs(pdf.heightMm - wantH) > 0.05) {
+    fails.push(`sheet ${f2(pdf.widthMm)}x${f2(pdf.heightMm)} is not wrap+board+spine+board+wrap = ${f2(wantW)}x${f2(wantH)}`)
+  }
+  say(`    sheet ${f2(pdf.widthMm)} x ${f2(pdf.heightMm)} mm · spine ${f2(c.spine)} · back board ${f3(g.back.x0)}..${f3(g.back.x1)} · front board ${f3(g.front.x0)}..${f3(g.front.x1)}`)
+
+  if (c.expect) {
+    // Template's own centres, asserted against the lines derived above too.
+    near('Lulu front board centre', cx(g.front), c.expect.frontCX)
+    near('Lulu back board centre', cx(g.back), c.expect.backCX)
+    near('Lulu spine centre', g.spineCX, c.expect.spineCX)
+    near('Lulu board vertical centre', g.cy, c.expect.cy)
+  }
+
+  // Ignore the spine fold rules — they sit on the fold by design.
+  const isFoldRule = (it) => it.kind === 'stroke' && it.vertical &&
+    (Math.abs(cx(it.box) - g.spineLeft) < EPS || Math.abs(cx(it.box) - g.spineRight) < EPS)
+  const marks = pdf.items.filter((it) => !isFoldRule(it))
+  const panelOf = (it) => {
+    const x = cx(it.box)
+    if (x < g.spineLeft) return 'back'
+    if (x > g.spineRight) return 'front'
+    return 'spine'
+  }
+  const on = (p) => marks.filter((it) => panelOf(it) === p)
+  const front = on('front'); const back = on('back'); const spine = on('spine')
+
+  // ── Centring ──────────────────────────────────────────────────────────────
+  const frontTexts = front.filter((it) => it.kind === 'text')
+  const footer = frontTexts.reduce((a, b) => (b.box.y1 > a.box.y1 ? b : a))
+  const footerZoneTop = footer.box.y0 - 8
+  const frontBlock = front.filter((it) => it.box.y0 < footerZoneTop)
+  const fb = union(frontBlock.map((it) => it.box))
+  near('front content centre (across)', cx(fb), cx(g.front))
+  near('front content centre (down)', cy(fb), g.cy)
+  near('back content centre (across)', cx(union(back.map((it) => it.box))), cx(g.back))
+  const spineTexts = spine.filter((it) => it.kind === 'text')
+  if (c.spine >= 6) {
+    if (!spineTexts.length) fails.push('spine is wide enough to letter but has no text')
+    else {
+      const sb = union(spineTexts.map((it) => it.box))
+      near('spine title centre (across)', cx(sb), g.spineCX)
+      near('spine title centre (down)', cy(sb), g.cy)
+    }
+  }
+
+  // Every individual line of text is centred on its panel.
+  let worstLine = { d: 0 }
+  for (const it of marks.filter((m) => m.kind === 'text' && panelOf(m) !== 'spine')) {
+    const want = cx(panelOf(it) === 'front' ? g.front : g.back)
+    const d = cx(it.box) - want
+    if (Math.abs(d) > Math.abs(worstLine.d)) worstLine = { d, it }
+    if (Math.abs(d) > TOL) fails.push(`"${it.text}" centred ${f3(d)}mm off its panel centre`)
+  }
+  say(`    ${Math.abs(worstLine.d) <= TOL ? 'ok  ' : 'FAIL'} every text line centred         worst ${f3(worstLine.d)}mm ("${worstLine.it?.text ?? ''}")`)
+
+  // ── Safety line ───────────────────────────────────────────────────────────
+  let inside = 0
+  const outside = []
+  for (const it of marks) {
+    const p = panelOf(it)
+    const zone = p === 'spine'
+      ? { x0: g.spineLeft, x1: g.spineRight, y0: g.safeTop, y1: g.safeBot }
+      : { x0: g[p].x0 + g.L.safety, x1: g[p].x1 - g.L.safety, y0: g.safeTop, y1: g.safeBot }
+    const over = Math.max(zone.x0 - it.box.x0, it.box.x1 - zone.x1, zone.y0 - it.box.y0, it.box.y1 - zone.y1)
+    if (over > EPS) {
+      const what = it.kind === 'text' ? `text "${it.text}"` : it.kind
+      outside.push(`${what} on ${p} crosses the safety line by ${f2(over)}mm`)
+    } else inside++
+  }
+  fails.push(...outside)
+  const counts = ['text', 'image', 'stroke'].map((k) => `${marks.filter((m) => m.kind === k).length} ${k}`).join(', ')
+  say(`    ${outside.length ? 'FAIL' : 'ok  '} inside Lulu safety line          ${inside}/${marks.length} marks (${counts})`)
+  for (const o of outside) say(`         - ${o}`)
+
+  return { fails, lines, frontBlock: fb }
+}
+
+// ─── Guide overlay for the PNG ───────────────────────────────────────────────
+
+async function writeGuides(c, pdfBytes, outPdf) {
+  const g = luluLines(c)
+  const doc = await PDFDocument.load(pdfBytes)
+  const page = doc.getPages()[0]
+  const H = page.getHeight()
+  const P = (v) => v / MM_PER_PT
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+
+  const WRAP   = rgb(0.13, 0.71, 0.93)  // Lulu's template light blue
+  const BOARD  = rgb(0.85, 0.1, 0.2)
+  const SAFE   = rgb(0.0, 0.55, 0.25)
+  const SPINE  = rgb(0.62, 0.13, 0.69)  // Lulu's template purple
+  const CENTRE = rgb(0.9, 0.3, 0.75)
+
+  // Wrap area, tinted — everything here folds under the board.
+  const tint = (x, y, w, h) => page.drawRectangle({ x: P(x), y: H - P(y + h), width: P(w), height: P(h), color: WRAP, opacity: 0.35 })
+  tint(0, 0, c.sheetW, g.L.wrap)
+  tint(0, c.sheetH - g.L.wrap, c.sheetW, g.L.wrap)
+  tint(0, g.L.wrap, g.L.wrap, c.sheetH - 2 * g.L.wrap)
+  tint(c.sheetW - g.L.wrap, g.L.wrap, g.L.wrap, c.sheetH - 2 * g.L.wrap)
+
+  const v = (x, y0, y1, color, dash, t = 0.9) => page.drawLine({ start: { x: P(x), y: H - P(y0) }, end: { x: P(x), y: H - P(y1) }, thickness: t, color, dashArray: dash })
+  const h = (y, x0, x1, color, dash, t = 0.9) => page.drawLine({ start: { x: P(x0), y: H - P(y) }, end: { x: P(x1), y: H - P(y) }, thickness: t, color, dashArray: dash })
+
+  // Board edges (= wrap edge on a case wrap)
+  for (const b of [g.back, g.front]) {
+    v(b.x0, g.top, g.bot, BOARD); v(b.x1, g.top, g.bot, BOARD)
+    h(g.top, b.x0, b.x1, BOARD); h(g.bot, b.x0, b.x1, BOARD)
+    // Safety line
+    const s = g.L.safety
+    v(b.x0 + s, g.safeTop, g.safeBot, SAFE, [3, 2]); v(b.x1 - s, g.safeTop, g.safeBot, SAFE, [3, 2])
+    h(g.safeTop, b.x0 + s, b.x1 - s, SAFE, [3, 2]); h(g.safeBot, b.x0 + s, b.x1 - s, SAFE, [3, 2])
+    // Board centre
+    v(cx(b), g.top, g.bot, CENTRE, [1, 3], 0.5)
+  }
+  h(g.cy, g.front.x0, g.front.x1, CENTRE, [1, 3], 0.5)
+  // Spine folds
+  v(g.spineLeft, 0, c.sheetH, SPINE, [4, 2], 1.1)
+  v(g.spineRight, 0, c.sheetH, SPINE, [4, 2], 1.1)
+
+  const label = (s, x, y, color) => page.drawText(s, { x: P(x), y: H - P(y), size: 7, font, color })
+  label('LIGHT BLUE = wrap area (folds under the board)', 4, 6, rgb(0.05, 0.25, 0.45))
+  label('RED = board edge     GREEN dashed = Lulu safety line     PURPLE = spine folds     PINK dotted = board centres', 4, 11, rgb(0.05, 0.25, 0.45))
+  label(`Lulu template ${c.sheetW} x ${c.sheetH}mm, spine ${c.spine}mm, wrap ${g.L.wrap}, safety ${g.L.safety}`, 4, c.sheetH - 6, rgb(0.05, 0.25, 0.45))
+
+  await writeFile(outPdf, await doc.save())
+}
+
+// ─── Run ─────────────────────────────────────────────────────────────────────
+
+await mkdir(OUT, { recursive: true })
+
+const vite = await createServer({
+  root: ROOT,
+  configFile: false,
+  logLevel: 'error',
+  server: { middlewareMode: true, hmr: false, ws: false },
+  appType: 'custom',
+  optimizeDeps: { noDiscovery: true, include: [] },
+  ssr: { noExternal: [/^jspdf$/] },
+  plugins: [{
+    // jspdf's Node build is CommonJS, so under Node `import jsPDF from 'jspdf'`
+    // yields the exports object rather than the class. Hand it the class.
+    name: 'jspdf-node-default',
+    enforce: 'pre',
+    resolveId: (id) => (id === 'jspdf' ? '\0jspdf-node' : null),
+    load: (id) => (id === '\0jspdf-node'
+      ? `import { createRequire } from 'node:module'; const m = createRequire(${JSON.stringify(path.join(ROOT, 'package.json'))})('jspdf'); export default m.jsPDF;`
+      : null),
+  }],
+})
+
+let failed = 0
+try {
+  const { generateCoverPDF } = await vite.ssrLoadModule('/src/lib/generateCoverPDF.ts')
+  const sampleJpeg = `data:image/jpeg;base64,${(await readFile(path.join(ROOT, 'src/assets/sample-cover.jpg'))).toString('base64')}`
+
+  const log = console.log
+  for (const c of CASES) {
+    console.log = () => {}   // the generator's own geometry log is noise here
+    let blob
+    try {
+      blob = await generateCoverPDF({
+        title: c.title,
+        subtitle: c.subtitle,
+        pageCount: c.pages,
+        coverImageUrl: c.image ? 'sample-cover.jpg' : undefined,
+        loadImageAsBase64: c.image ? async () => sampleJpeg : undefined,
+        luluWidth: c.sheetW,
+        luluHeight: c.sheetH,
+        luluSpine: c.spine,
+        bindingType: c.binding,
+      })
+    } finally {
+      console.log = log
+    }
+    const bytes = Buffer.from(await blob.arrayBuffer())
+    const file = path.join(OUT, `cover-${c.name}.pdf`)
+    await writeFile(file, bytes)
+
+    const pdf = readPdf(bytes)
+    if (c.image && !pdf.items.some((it) => it.kind === 'image')) {
+      console.log(`\n${c.name}: the cover image did not render — the text-only fallback was used`)
+    }
+    const r = checkCase(c, pdf)
+    const verified = LULU[c.binding].verified ? '' : '  [binding constants unverified]'
+    console.log(`\n${r.fails.length ? 'FAIL' : 'PASS'}  ${c.name}  —  ${c.note}${verified}`)
+    for (const l of r.lines) console.log(l)
+    if (r.fails.length) {
+      failed++
+      for (const f of r.fails) console.log(`    ✗ ${f}`)
+    }
+
+    if (c.png) {
+      const guidesPdf = path.join(OUT, 'cover-check.pdf')
+      await writeGuides(c, bytes, guidesPdf)
+      if (process.platform === 'win32') {
+        try {
+          execFileSync('powershell', [
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', path.join(ROOT, 'scripts', 'render-pdf-png.ps1'),
+            guidesPdf, path.join(OUT, 'cover-check.png'), '150',
+          ], { stdio: 'pipe' })
+          console.log(`    PNG with Lulu guides: ${path.relative(ROOT, path.join(OUT, 'cover-check.png'))}`)
+        } catch (err) {
+          console.log(`    (PNG render failed: ${err.stderr?.toString().trim() || err.message})`)
+        }
+      } else {
+        console.log(`    Guides PDF: ${path.relative(ROOT, guidesPdf)} (PNG rendering is Windows-only)`)
+      }
+    }
+  }
+} finally {
+  await vite.close()
+}
+
+console.log(`\n${failed ? `${failed} of ${CASES.length} cases FAILED` : `All ${CASES.length} cases passed`}  ·  PDFs in ${path.relative(ROOT, OUT)}\n`)
+process.exitCode = failed ? 1 : 0

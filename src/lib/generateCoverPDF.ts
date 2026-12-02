@@ -3,125 +3,56 @@ import { EBGaramondRegular } from '../fonts/EBGaramond-Regular'
 import { EBGaramondItalic } from '../fonts/EBGaramond-Italic'
 import { EBGaramondBold } from '../fonts/EBGaramond-Bold'
 import { EBGaramondBoldItalic } from '../fonts/EBGaramond-BoldItalic'
+import {
+  BOARD_OVERHANG,
+  EDGE_ALLOWANCE,
+  FLAP_W,
+  TRIM_H,
+  TRIM_W,
+  coverGeometry,
+  spineFromSheet,
+  type BindingType,
+  type CoverGeometry,
+} from './coverSpec'
 
-// ─── Lulu cover spec ──────────────────────────────────────────────────────────
+// ─── Lulu cover layout ────────────────────────────────────────────────────────
 //
 // Dimensions come from Lulu's /cover-dimensions/ endpoint — always pass those
 // in as luluWidth/luluHeight/luluSpine.
 //
-// THE RULE THIS FILE FOLLOWS:
-//   Nothing is positioned from TRIM_W or BLEED. Every panel edge is derived
-//   from the sheet Lulu gave us and the spine Lulu gave us. There are two
-//   binding-specific constants and they are NOT interchangeable:
+// Every binding constant and every panel edge comes from ./coverSpec.ts, which
+// documents where the numbers come from (Lulu's own template) and the history
+// of the 2026 hardcover misprints. Read it before changing anything here.
 //
-//     EDGE_ALLOWANCE — how much wider the SHEET is per side. Sheet maths only.
-//     LOST_EDGE      — how much of that actually disappears. Layout only.
+// THE LAYOUT RULES:
+//   1. Nothing is positioned from TRIM_W or a bleed constant — only from the
+//      geometry coverGeometry() derives from Lulu's sheet and spine.
+//   2. No hand-tuned offsets. If a print looks off and `npm run test:cover`
+//      passes, the constants in coverSpec.ts are wrong, not this layout.
+//   3. Every line of text, the cover image, its frame and every rule sits
+//      inside the panel's safe box: SAFE_MARGIN in from every visible edge,
+//      the spine edge included. Text that would not fit is wrapped, then
+//      shrunk — never allowed to cross the line.
+//   4. Vertical positions are worked out from EB Garamond's real metrics, so
+//      the front block can be centred on the board exactly.
 //
-//   On softcover they are the same number. On a hardcover case wrap they are
-//   not, because the board is cut larger than the page.
-//
-// ─── Where the hardcover numbers come from (read this before changing them) ───
-//
-// They are MEASURED from Lulu's own cover template for
-// 0600X0900.FC.PRE.CW.080CW444.GXX, not derived. The template's own text:
-//
-//     TOTAL DOCUMENT SIZE (with wrap)  14" x 10.75"  (355.6mm x 273.05mm)
-//     BOOK TRIM SIZE                   6.25" x 9.5"  (158.75mm x 241.3mm)
-//     WRAP AREA (from wrap edge)       0.625"        (15.875mm)
-//     SAFETY MARGIN (from wrap edge)   0.625"        (15.875mm)
-//     Spine width                      0.25"         (6.35mm)  [at 66 pages]
-//
-// and its drawn rectangles, on a 355.6mm sheet:
-//
-//     back board   15.875 .. 174.625      (158.75mm wide)
-//     spine       174.625 .. 180.975      (6.35mm)
-//     front board 180.975 .. 339.725      (158.75mm wide)
-//     safe area    31.75  .. 158.75  and  196.85 .. 323.85
-//
-// Two things follow, and both were wrong here before October 2026:
-//   1. The wrap that folds under is 15.875mm (0.625in), not 19.05mm.
-//   2. The board overhangs the page by 6.35mm (0.25in), not 3.175mm (0.125in).
-//      Someone assumed an eighth of an inch where Lulu uses a quarter.
-//   3. The boards butt straight onto the spine folds. There is NO hinge gap.
-//
-// History of the 2026 hardcover bugs, in order:
-//   June-Sept: the code laid out as though only the 3.175mm bleed was lost, so
-//   the front footer printed 13mm outside the finished cover and the content
-//   block centred 9mm too high.
-//   October: corrected to 22.225mm, which over-corrected and pulled both panels
-//   1.5875mm toward the spine. Front printed left, back printed right.
-//   Also October: corrected again to 19.05mm on the assumption of a 3.175mm
-//   overhang. Still 3.175mm too much, so the panels stayed 1.5875mm toward the
-//   spine and the next printed book was still visibly off.
-//   This version: 15.875mm, read off Lulu's template. Every panel edge now
-//   lands exactly on the template's lines.
-//
-// WARNING — softcover and dustjacket have NOT been checked this way. Their
-// LOST_EDGE values are still assumptions. Download the templates for
-// 0600X0900.FC.STD.PB.060UW444.MXX and 0600X0900.FC.PRE.LW.080CW444.GNG and do
-// the same measurement before trusting a printed one.
+// `npm run test:cover` generates covers and reads every position back out of
+// the PDF to prove all of the above.
 
-const TRIM_W = 152.4   // mm — 6in page. Fallback sizing only; never used for layout.
-const TRIM_H = 228.6   // mm — 9in page. Fallback sizing only; never used for layout.
-const FLAP_W = 76.2    // mm — standard 3in dust jacket flap
-
-/**
- * SHEET arithmetic only — how much wider the PDF is than two trimmed pages
- * plus the spine, per side. Use this to derive or estimate the sheet size,
- * never to position anything.
- *
- * For hardcover this stays 22.225 even though the wrap is 15.875, because
- * 15.875 + 158.75 (board) === 22.225 + 152.4 (page). The sheet and the spine
- * come out identical either way; only the LAYOUT differs.
- */
-const EDGE_ALLOWANCE: Record<string, number> = {
-  softcover:  3.175,
-  hardcover:  22.225,
-  dustjacket: 3.175,
-}
-
-/**
- * LAYOUT — how much of each outer edge is genuinely gone once the cover is
- * finished, i.e. where the visible cover actually begins.
- *
- *  softcover / dustjacket — 3.175mm (0.125in) bleed, trimmed off. UNVERIFIED.
- *  hardcover case wrap    — 15.875mm (0.625in) folded under the board,
- *                           measured from Lulu's template. See the block above.
- */
-const LOST_EDGE: Record<string, number> = {
-  softcover:  3.175,
-  hardcover:  15.875,
-  dustjacket: 3.175,
-}
-
-/**
- * How much larger the board is than the trimmed page, on the fore-edge, head
- * and tail — never on the spine edge, where the hinge is. Used for the
- * geometry log so the numbers can be checked against a finished book.
- *
- * Hardcover: 6.35mm. A 6x9in page gets a 6.25 x 9.5in board.
- */
-const BOARD_OVERHANG: Record<string, number> = {
-  softcover:  0,
-  hardcover:  6.35,
-  dustjacket: 0,
-}
-
-/**
- * Keep text and rules at least this far inside the visible edge.
- *
- * Hardcover is 15.875mm because that is what Lulu's template marks as the
- * safety margin, measured from the wrap edge. With LOST_EDGE at 15.875 that
- * puts the content box at 31.75 .. 241.30mm on a 273.05mm sheet, which is
- * exactly the white safe area the template draws.
- */
-const SAFE_MARGIN: Record<string, number> = {
-  softcover:  8,
-  hardcover:  15.875,
-  dustjacket: 8,
-}
+export type { BindingType } from './coverSpec'
 
 const IMG_QUALITY = 0.85
+
+// ─── Type metrics ─────────────────────────────────────────────────────────────
+// EB Garamond's ascent and descent, per em, as embedded in the PDF's
+// FontDescriptor (/Ascent 1007 /Descent -298) — identical for all four styles.
+const PT = 25.4 / 72
+const FONT_ASCENT  = 1.007
+const FONT_DESCENT = 0.298
+const ascMm  = (sizePt: number) => FONT_ASCENT  * sizePt * PT
+const descMm = (sizePt: number) => FONT_DESCENT * sizePt * PT
+/** Baseline-to-baseline distance for wrapped lines. */
+const leadMm = (sizePt: number) => 1.2 * sizePt * PT
 
 // ─── Colours ──────────────────────────────────────────────────────────────────
 const C_PAGE_BG   = [248, 244, 239] as const
@@ -132,13 +63,19 @@ const C_ACCENT    = [148, 116, 74]  as const
 const C_DIVIDER   = [221, 214, 206] as const
 const C_DARK      = [28, 25, 23]    as const
 const C_SPINE_BG  = [240, 235, 228] as const
+const C_HEADER_TX = [198, 168, 130] as const
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function setFill(doc: jsPDF, c: readonly number[]) { doc.setFillColor(c[0], c[1], c[2]) }
-function setTxt(doc: jsPDF, c: readonly number[])  { doc.setTextColor(c[0], c[1], c[2]) }
-function setDraw(doc: jsPDF, c: readonly number[]) { doc.setDrawColor(c[0], c[1], c[2]) }
+type RGB = readonly number[]
+type FontStyle = 'normal' | 'italic' | 'bold' | 'bolditalic'
 
+function setFill(doc: jsPDF, c: RGB) { doc.setFillColor(c[0], c[1], c[2]) }
+function setTxt(doc: jsPDF, c: RGB)  { doc.setTextColor(c[0], c[1], c[2]) }
+function setDraw(doc: jsPDF, c: RGB) { doc.setDrawColor(c[0], c[1], c[2]) }
+
+/** Ornament is 36mm wide and 2mm tall, centred on (cx, y). */
+const ORNAMENT_H = 2
 function ornament(doc: jsPDF, cx: number, y: number) {
   setDraw(doc, C_ACCENT)
   doc.setLineWidth(0.3)
@@ -166,9 +103,84 @@ async function compressImage(imgData: string, targetW: number, targetH: number):
   })
 }
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Text fitting and stacking ────────────────────────────────────────────────
 
-export type BindingType = 'softcover' | 'hardcover' | 'dustjacket'
+interface TextBlock {
+  kind: 'text'
+  lines: string[]
+  size: number
+  style: FontStyle
+  color: RGB
+}
+/** `frame` is the gap between the image and its frame line. */
+interface ImageBlock { kind: 'image'; data: string; w: number; h: number; frame: number }
+const FRAME_LINE = 0.3
+/** Image edge to the outside of its frame stroke. */
+const framePad = (b: ImageBlock) => b.frame + FRAME_LINE / 2
+interface OrnamentBlock { kind: 'ornament' }
+interface GapBlock { kind: 'gap'; h: number }
+type Block = TextBlock | ImageBlock | OrnamentBlock | GapBlock
+
+/**
+ * Wraps `text` to `maxW`, shrinking from `size` toward `minSize` until it fits
+ * in `maxLines`. At the minimum size it may run to more lines, but no line is
+ * ever wider than `maxW`.
+ */
+function fitText(
+  doc: jsPDF, text: string, style: FontStyle, size: number, minSize: number,
+  maxW: number, maxLines: number, color: RGB,
+): TextBlock {
+  doc.setFont('EBGaramond', style)
+  let s = size
+  for (;;) {
+    doc.setFontSize(s)
+    const lines: string[] = doc.splitTextToSize(text, maxW)
+    const fits = lines.length <= maxLines && lines.every((l) => doc.getTextWidth(l) <= maxW)
+    if (fits || s <= minSize) return { kind: 'text', lines, size: s, style, color }
+    s = Math.max(minSize, s - 0.5)
+  }
+}
+
+const gap = (h: number): GapBlock => ({ kind: 'gap', h })
+
+function blockHeight(b: Block): number {
+  switch (b.kind) {
+    case 'text':     return ascMm(b.size) + (b.lines.length - 1) * leadMm(b.size) + descMm(b.size)
+    case 'image':    return b.h + 2 * framePad(b)
+    case 'ornament': return ORNAMENT_H
+    case 'gap':      return b.h
+  }
+}
+
+const stackHeight = (blocks: Block[]) => blocks.reduce((sum, b) => sum + blockHeight(b), 0)
+
+/** Draws the blocks top-down from `top`, each centred on `cx`. Returns the bottom. */
+function drawStack(doc: jsPDF, blocks: Block[], cx: number, top: number): number {
+  let y = top
+  for (const b of blocks) {
+    if (b.kind === 'text') {
+      doc.setFont('EBGaramond', b.style)
+      doc.setFontSize(b.size)
+      setTxt(doc, b.color)
+      b.lines.forEach((ln, i) => {
+        doc.text(ln, cx, y + ascMm(b.size) + i * leadMm(b.size), { align: 'center' })
+      })
+    } else if (b.kind === 'image') {
+      const ix = cx - b.w / 2
+      const iy = y + framePad(b)
+      setDraw(doc, C_DIVIDER)
+      doc.setLineWidth(FRAME_LINE)
+      doc.roundedRect(ix - b.frame, iy - b.frame, b.w + 2 * b.frame, b.h + 2 * b.frame, 2, 2)
+      doc.addImage(b.data, 'JPEG', ix, iy, b.w, b.h)
+    } else if (b.kind === 'ornament') {
+      ornament(doc, cx, y + ORNAMENT_H / 2)
+    }
+    y += blockHeight(b)
+  }
+  return y
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface CoverOptions {
   title: string
@@ -185,97 +197,9 @@ export interface CoverOptions {
   bindingType?: BindingType
 }
 
-/** Everything the drawing code needs, all derived from Lulu's sheet. */
-interface CoverGeometry {
-  totalW: number
-  totalH: number
-  edge: number
-  safe: number
-  spine: number
-  spineLeft: number
-  spineRight: number
-  spineCX: number
-  backLeft: number
-  backRight: number
-  backCX: number
-  frontLeft: number
-  frontRight: number
-  frontCX: number
-  panelW: number
-  contentTop: number
-  contentBot: number
-}
-
 /**
- * Derives every panel edge from the finished sheet.
- *
- * The cover is always symmetrical about the spine, so the spine sits dead
- * centre and each panel runs from the spine out to the visible edge. No panel
- * width is assumed — it falls out of the arithmetic, which is what keeps
- * hardcover and softcover correct with the same code.
- *
- * On a 355.6mm hardcover sheet with a 6.35mm spine this produces:
- *   back  15.875 .. 174.625   front 180.975 .. 339.725   both 158.75mm wide
- * which is exactly what Lulu's template draws.
- */
-function buildGeometry(
-  totalW: number,
-  totalH: number,
-  spineIn: number,
-  bindingType: BindingType,
-): CoverGeometry {
-  // `edge` is the VISIBLE boundary — everything drawn is positioned from it.
-  // The sheet allowance (EDGE_ALLOWANCE) is deliberately not used here; it is
-  // larger than this on a case wrap and using it shifts both panels inward.
-  const edge = LOST_EDGE[bindingType] ?? LOST_EDGE.softcover
-  const safe = SAFE_MARGIN[bindingType] ?? SAFE_MARGIN.softcover
-  const sheetEdge = EDGE_ALLOWANCE[bindingType] ?? EDGE_ALLOWANCE.softcover
-  const isDustJacket = bindingType === 'dustjacket'
-  const flap = isDustJacket ? FLAP_W : 0
-
-  // Never let a bad spine collapse the layout.
-  const maxSpine = totalW - 2 * sheetEdge - 2 * flap - 40
-  const spine = Math.max(0, Math.min(spineIn, maxSpine))
-
-  const spineLeft  = (totalW - spine) / 2
-  const spineRight = spineLeft + spine
-
-  // Panels run from the spine fold out to the visible edge. On a case wrap the
-  // boards butt straight onto the spine folds — Lulu's template shows no joint
-  // gap, so nothing is inset here.
-  const backLeft   = edge + flap
-  const backRight  = spineLeft
-  const frontLeft  = spineRight
-  const frontRight = totalW - edge - flap
-
-  return {
-    totalW,
-    totalH,
-    edge,
-    safe,
-    spine,
-    spineLeft,
-    spineRight,
-    spineCX:  totalW / 2,
-    backLeft,
-    backRight,
-    backCX:   (backLeft + backRight) / 2,
-    frontLeft,
-    frontRight,
-    frontCX:  (frontLeft + frontRight) / 2,
-    panelW:   frontRight - frontLeft,
-    contentTop: edge + safe,
-    contentBot: totalH - edge - safe,
-  }
-}
-
-/**
- * Works out the spine width to lay the cover out with.
- *
- * Lulu's /cover-dimensions response does not reliably carry a spine field, and
- * when it is missing the sheet itself gives an exact answer: the spine is
- * whatever is left once the two 6in panels and the edge allowance are taken off.
- * Page-count maths is the last resort — it is a generic paper-thickness guess.
+ * Works out the spine width to lay the cover out with: Lulu's figure if it
+ * gave one, otherwise what the sheet width implies, otherwise page-count maths.
  *
  * Exported so CoverTestPanel reports the same number the PDF is drawn with.
  */
@@ -289,14 +213,8 @@ export function resolveSpineMm(opts: {
 
   if (luluSpine && luluSpine > 0) return { spine: luluSpine, source: 'lulu' }
 
-  // Sheet arithmetic: the spine is what is left of the sheet once the two
-  // trimmed pages and the full per-side allowance are taken off. LOST_EDGE
-  // would give the wrong answer here — this one is about the PDF, not the book.
-  const sheetEdge = EDGE_ALLOWANCE[bindingType] ?? EDGE_ALLOWANCE.softcover
-  const flap = bindingType === 'dustjacket' ? FLAP_W : 0
-  const bySheet = totalW - sheetEdge * 2 - flap * 2 - TRIM_W * 2
-
-  if (bySheet > 1 && bySheet < totalW / 3) return { spine: bySheet, source: 'sheet' }
+  const bySheet = spineFromSheet(totalW, bindingType)
+  if (bySheet > 0) return { spine: bySheet, source: 'sheet' }
   return { spine: getSpineWidthMm(pageCount || 28), source: 'pages' }
 }
 
@@ -316,7 +234,7 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   } = options
 
   const isDustJacket = bindingType === 'dustjacket'
-  // Sheet arithmetic only — the layout uses the visible edge, from buildGeometry.
+  // Sheet arithmetic only — the layout uses the visible edge, from coverGeometry.
   const sheetEdge = EDGE_ALLOWANCE[bindingType] ?? EDGE_ALLOWANCE.softcover
 
   // ── Sheet size ─────────────────────────────────────────────────────────────
@@ -335,9 +253,6 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   }
 
   // ── Spine ──────────────────────────────────────────────────────────────────
-  // Lulu returns the spine in the same response as width/height. Use it.
-  // Falling back to page-count maths is a last resort: it was the old default
-  // and it is what let a wrong constant shift the whole front panel sideways.
   const { spine, source: spineSource } = resolveSpineMm({
     totalW, luluSpine, pageCount, bindingType,
   })
@@ -349,10 +264,9 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     )
   }
 
-  const g = buildGeometry(totalW, totalH, spine, bindingType)
+  const g = coverGeometry(totalW, totalH, spine, bindingType)
 
-  // Panel edges are logged so they can be checked against Lulu's template:
-  // open the template for this pod id and compare these numbers to its lines.
+  // Panel edges are logged so they can be checked against Lulu's template.
   console.log(
     `Cover PDF (${bindingType}): ${g.totalW.toFixed(2)}x${g.totalH.toFixed(2)}mm · ` +
     `spine ${g.spine.toFixed(2)}mm (${spineSource}) · visible panel ${g.panelW.toFixed(2)}mm ` +
@@ -360,7 +274,7 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     `wrap ${g.edge.toFixed(3)}mm · safe ${g.safe.toFixed(3)}mm · ` +
     `back ${g.backLeft.toFixed(3)}..${g.backRight.toFixed(3)} · ` +
     `front ${g.frontLeft.toFixed(3)}..${g.frontRight.toFixed(3)} · ` +
-    `content ${g.contentTop.toFixed(2)}..${g.contentBot.toFixed(2)} down`,
+    `safe band ${g.contentTop.toFixed(2)}..${g.contentBot.toFixed(2)} down`,
   )
 
   // ── Document ───────────────────────────────────────────────────────────────
@@ -409,11 +323,19 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     })
   }
 
+  // ── Footers (both panels) ──────────────────────────────────────────────────
+  // The footer text's descenders sit exactly on the safe line; the rule sits a
+  // fixed distance above the taller of the two footers so both rules align.
+  const FRONT_FOOT_PT = 7.5
+  const BACK_FOOT_PT  = 7
+  const footerBase  = g.contentBot - descMm(FRONT_FOOT_PT)
+  const footerRuleY = footerBase - ascMm(FRONT_FOOT_PT) - 3
+  /** Lowest point the main content on either panel may reach. */
+  const contentLimit = footerRuleY - 6
+
   // ── Front cover ────────────────────────────────────────────────────────────
 
-  const maxIW = g.panelW - 24
-  const maxIH = (g.contentBot - g.contentTop) * 0.46
-  let renderedFront = false
+  let frontBlocks: Block[] | null = null
 
   if (coverImageUrl && loadImageAsBase64) {
     try {
@@ -425,73 +347,62 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
         img.onerror = reject
       })
 
-      // img.width/height are pixels — convert to mm at 96dpi before comparing
-      // with maxIW/maxIH, which are in mm.
+      const titleB = fitText(doc, title, 'bold', 22, 16, g.safeW, 2, C_PRIMARY)
+      const subB   = fitText(doc, subtitle, 'italic', 10, 8, g.safeW, 2, C_SECONDARY)
+      const textBlocks: Block[] = [
+        gap(10), { kind: 'ornament' }, gap(6), titleB, gap(6), { kind: 'ornament' }, gap(7), subB,
+      ]
+
+      // The image takes what is left, capped at 46% of the safe height.
+      const FRAME = 1.5
+      const pad   = FRAME + FRAME_LINE / 2
+      const maxIW = g.safeW - 2 * pad
+      const maxIH = Math.min(
+        (g.contentBot - g.contentTop) * 0.46,
+        contentLimit - g.contentTop - stackHeight(textBlocks) - 2 * pad,
+      )
+
+      // img.width/height are pixels — convert to mm at 96dpi.
       const PX_TO_MM = 0.2646
       const naturalW = img.width  * PX_TO_MM
       const naturalH = img.height * PX_TO_MM
-
       const ratio = Math.min(maxIW / naturalW, maxIH / naturalH, 1)
       const iw    = naturalW * ratio
       const ih    = naturalH * ratio
-      const ix    = g.frontCX - iw / 2
-
-      // Block = image, ornament, title, ornament, subtitle. Centred in the
-      // VISIBLE area (contentTop..contentBot), not the whole sheet — this is
-      // what stops the design riding up and leaving dead space at the foot.
-      const GAP_TITLE    = 26
-      const GAP_SUBTITLE = 48
-      const blockH = ih + GAP_SUBTITLE + 10
-      const availableH = g.contentBot - g.contentTop - 14 // leave room for the footer
-      const iy = g.contentTop + Math.max(0, (availableH - blockH) / 2)
 
       const compressed = await compressImage(rawImg, iw, ih)
-
-      setDraw(doc, C_DIVIDER)
-      doc.setLineWidth(0.3)
-      doc.roundedRect(ix - 1.5, iy - 1.5, iw + 3, ih + 3, 2, 2)
-      doc.addImage(compressed, 'JPEG', ix, iy, iw, ih)
-
-      ornament(doc, g.frontCX, iy + ih + 12)
-
-      doc.setFont('EBGaramond', 'bold')
-      doc.setFontSize(22)
-      setTxt(doc, C_PRIMARY)
-      doc.text(title, g.frontCX, iy + ih + GAP_TITLE, {
-        align: 'center', maxWidth: g.panelW - 24,
-      })
-
-      ornament(doc, g.frontCX, iy + ih + 36)
-
-      doc.setFont('EBGaramond', 'italic')
-      doc.setFontSize(10)
-      setTxt(doc, C_SECONDARY)
-      doc.text(subtitle, g.frontCX, iy + ih + GAP_SUBTITLE, {
-        align: 'center', maxWidth: g.panelW - 24,
-      })
-
-      renderedFront = true
+      frontBlocks = [{ kind: 'image', data: compressed, w: iw, h: ih, frame: FRAME }, ...textBlocks]
     } catch {
-      renderedFront = false
+      frontBlocks = null
     }
   }
 
-  if (!renderedFront) {
-    renderFrontTextOnly(doc, title, subtitle, g)
+  if (!frontBlocks) {
+    frontBlocks = [
+      fitText(doc, 'A MEMORY WORTH KEEPING', 'normal', 9, 7, g.safeW, 1, C_MUTED),
+      gap(8), { kind: 'ornament' }, gap(7),
+      fitText(doc, title, 'bold', 26, 16, g.safeW, 3, C_PRIMARY),
+      gap(9), { kind: 'ornament' }, gap(8),
+      fitText(doc, subtitle, 'italic', 10, 8, g.safeW, 2, C_SECONDARY),
+    ]
   }
 
-  // Front footer — anchored near the visible bottom edge, inside the fold.
-  // Sat exactly on contentBot until Oct 2026, which put the baseline on the
-  // safe line and let descenders hang below it. 3mm up keeps whole glyphs in.
-  const FOOTER_LIFT = 3
-  const footerY = g.contentBot - FOOTER_LIFT
+  // Centre the block on the board, then keep it inside the safe band and clear
+  // of the footer. For any normal title the clamp does nothing.
+  const frontH = stackHeight(frontBlocks)
+  const frontTop = Math.max(
+    g.contentTop,
+    Math.min(g.boardCY - frontH / 2, contentLimit - frontH),
+  )
+  drawStack(doc, frontBlocks, g.frontCX, frontTop)
+
+  // Front footer
   setDraw(doc, C_DIVIDER)
   doc.setLineWidth(0.2)
-  doc.line(g.frontLeft + 12, footerY - 6, g.frontRight - 12, footerY - 6)
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(7.5)
-  setTxt(doc, C_MUTED)
-  doc.text('Tell Me Your Story · tellmeyourstory.uk', g.frontCX, footerY, { align: 'center' })
+  doc.line(g.frontLeft + g.safe, footerRuleY, g.frontRight - g.safe, footerRuleY)
+  drawStack(doc, [
+    fitText(doc, 'Tell Me Your Story · tellmeyourstory.uk', 'normal', FRONT_FOOT_PT, 6, g.safeW, 1, C_MUTED),
+  ], g.frontCX, footerBase - ascMm(FRONT_FOOT_PT))
 
   // ── Spine ──────────────────────────────────────────────────────────────────
 
@@ -501,42 +412,45 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
 
     setDraw(doc, C_DIVIDER)
     doc.setLineWidth(0.3)
-    doc.line(g.spineLeft,    g.edge, g.spineLeft,    g.totalH - g.edge)
-    doc.line(g.spineRight,   g.edge, g.spineRight,   g.totalH - g.edge)
+    doc.line(g.spineLeft,  g.boardTop, g.spineLeft,  g.boardBot)
+    doc.line(g.spineRight, g.boardTop, g.spineRight, g.boardBot)
 
     // Only letter a spine wide enough to carry type legibly.
     if (g.spine >= 6) {
-      const spineFont = Math.min(9, Math.max(6, g.spine * 1.6))
+      // Cap the size so the whole line height (ascent + descent) fits across
+      // the spine with at least 1mm either side.
+      const fitPt = (g.spine - 2) / ((FONT_ASCENT + FONT_DESCENT) * PT)
+      const spineFont = Math.min(9, Math.max(6, g.spine * 1.6), fitPt)
       doc.setFont('EBGaramond', 'bold')
       doc.setFontSize(spineFont)
       setTxt(doc, C_PRIMARY)
 
       // NEVER pass align:'center' together with angle:90. jsPDF applies the
       // centring offset along X instead of along the rotated baseline, so the
-      // title slides sideways by HALF ITS OWN LENGTH — a long title ends up on
-      // the back cover, a short one stays put. That is what put "Dorothy's
-      // Story" 10.7mm off the spine, and what the old 10mm nudge was chasing.
-      //
-      // Positioned by hand instead:
-      //   x — rotated glyphs sit 0.1369mm per point left of the anchor
-      //       (measured across 6/7/8/9/12pt; the relationship is exactly linear)
+      // title slides sideways by half its own length. Positioned by hand:
+      //   x — rotated 90°, the glyphs extend `ascent` to the left of the
+      //       baseline and `descent` to the right, so the baseline sits
+      //       (ascent - descent) / 2 right of the spine centre.
       //   y — rotated text runs upward from the anchor, so start half its
-      //       length below the middle to centre it on the spine
-      const SPINE_BASELINE_MM_PER_PT = 0.1369
-
-      const maxTitleLen = g.totalH - g.edge * 2 - 20
+      //       length below the board centre.
+      const maxTitleLen = g.contentBot - g.contentTop
       let spineTitle = title
       while (spineTitle.length > 4 && doc.getTextWidth(spineTitle) > maxTitleLen) {
         spineTitle = spineTitle.slice(0, -1)
       }
-      if (spineTitle !== title) spineTitle = `${spineTitle.trimEnd()}…`
+      if (spineTitle !== title) {
+        spineTitle = spineTitle.trimEnd()
+        while (spineTitle.length > 1 && doc.getTextWidth(`${spineTitle}…`) > maxTitleLen) {
+          spineTitle = spineTitle.slice(0, -1).trimEnd()
+        }
+        spineTitle = `${spineTitle}…`
+      }
 
       const titleLen = doc.getTextWidth(spineTitle)
-
       doc.text(
         spineTitle,
-        g.spineCX + spineFont * SPINE_BASELINE_MM_PER_PT,
-        g.totalH / 2 + titleLen / 2,
+        g.spineCX + (ascMm(spineFont) - descMm(spineFont)) / 2,
+        g.boardCY + titleLen / 2,
         { angle: 90 },
       )
     }
@@ -544,107 +458,57 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
 
   // ── Back cover ─────────────────────────────────────────────────────────────
 
-  // Header bleeds off the top and outer edge, so the block still reaches the
-  // board edge after the wrap folds under.
-  const headerVisibleH = (g.totalH - g.edge * 2) * 0.12
-  const headerH = g.edge + headerVisibleH
+  // Header band bleeds off the top and outer edge so it still reaches the board
+  // edge after the wrap folds under. Its label is centred in the visible band,
+  // and the band is made tall enough that the label clears the safe line.
+  const HEADER_PT = 8
+  const headerTextH = ascMm(HEADER_PT) + descMm(HEADER_PT)
+  const headerVisibleH = Math.max(
+    (g.boardBot - g.boardTop) * 0.12,
+    2 * g.safe + headerTextH + 4,
+  )
+  const headerBot = g.boardTop + headerVisibleH
 
   setFill(doc, C_DARK)
-  doc.rect(0, 0, g.backRight, headerH, 'F')
+  doc.rect(0, 0, g.backRight, headerBot, 'F')
 
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(8)
-  setTxt(doc, [198, 168, 130])
-  doc.text('TELL ME YOUR STORY', g.backCX, g.edge + headerVisibleH * 0.62, { align: 'center' })
+  drawStack(doc, [
+    fitText(doc, 'TELL ME YOUR STORY', 'normal', HEADER_PT, 6, g.safeW, 1, C_HEADER_TX),
+  ], g.backCX, g.boardTop + (headerVisibleH - headerTextH) / 2)
 
-  ornament(doc, g.backCX, headerH + 16)
+  const desc = 'A life told through memories, moments, and love. Created with Tell Me Your Story — capturing the stories that matter most, before they are lost.'
+  const how  = 'Wherever a story was recorded aloud, a code sits beside it on the page. Scan that code with any phone camera and you will hear it told in their own voice.'
 
-  doc.setFont('EBGaramond', 'italic')
-  doc.setFontSize(11)
-  setTxt(doc, C_SECONDARY)
-  doc.text(`"${title}"`, g.backCX, headerH + 30, { align: 'center', maxWidth: g.panelW - 24 })
-
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(9)
-  setTxt(doc, C_SECONDARY)
-  const desc  = 'A life told through memories, moments, and love. Created with Tell Me Your Story — capturing the stories that matter most, before they are lost.'
-  const lines = doc.splitTextToSize(desc, g.panelW - 32)
-  lines.forEach((ln: string, i: number) => {
-    doc.text(ln, g.backCX, headerH + 46 + i * 6, { align: 'center' })
-  })
-
-  const descEndY = headerH + 46 + lines.length * 6
-
-  // ── How the book works ─────────────────────────────────────────────────────
-  // The back cover used to leave ~77mm of nothing between the description and
-  // the footer, with the URL marooned in the middle of it. That space now
-  // explains the QR codes, which is the one thing a recipient holding this for
-  // the first time will not work out on their own.
-  const howY = descEndY + 20
-
-  doc.setFont('EBGaramond', 'bold')
-  doc.setFontSize(8)
-  setTxt(doc, C_ACCENT)
-  doc.text('HEAR THEM TELL IT', g.backCX, howY, { align: 'center' })
-
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(9)
-  setTxt(doc, C_SECONDARY)
-  const how = 'Wherever a story was recorded aloud, a code sits beside it on the page. Scan that code with any phone camera and you will hear it told in their own voice.'
-  const howLines = doc.splitTextToSize(how, g.panelW - 36)
-  howLines.forEach((ln: string, i: number) => {
-    doc.text(ln, g.backCX, howY + 11 + i * 6, { align: 'center' })
-  })
+  const backBlocks: Block[] = [
+    gap(15), { kind: 'ornament' }, gap(7),
+    fitText(doc, `"${title}"`, 'italic', 11, 9, g.safeW, 2, C_SECONDARY),
+    gap(9),
+    fitText(doc, desc, 'normal', 9, 8, Math.min(g.panelW - 32, g.safeW), 4, C_SECONDARY),
+    // How the book works — the one thing a recipient holding this for the
+    // first time will not work out on their own.
+    gap(12),
+    fitText(doc, 'HEAR THEM TELL IT', 'bold', 8, 6, g.safeW, 1, C_ACCENT),
+    gap(5),
+    fitText(doc, how, 'normal', 9, 8, Math.min(g.panelW - 36, g.safeW), 4, C_SECONDARY),
+  ]
+  const backEnd = drawStack(doc, backBlocks, g.backCX, Math.max(headerBot, g.contentTop))
 
   // ── Closing mark ───────────────────────────────────────────────────────────
-  // Sits just above the footer so the two read as one foot group. Keeping it
-  // mid-panel left air both above AND below it, and a gap between two content
-  // groups reads as a mistake where a gap above an anchored foot does not.
-  const howEndY  = howY + 11 + howLines.length * 6
-  const closeY   = Math.max(howEndY + 16, footerY - 22)
-
-  ornament(doc, g.backCX, closeY)
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(8)
-  setTxt(doc, C_MUTED)
-  doc.text('tellmeyourstory.uk', g.backCX, closeY + 10, { align: 'center' })
+  // Sits just above the footer so the two read as one foot group.
+  const urlB = fitText(doc, 'tellmeyourstory.uk', 'normal', 8, 6, g.safeW, 1, C_MUTED)
+  const closeGroup: Block[] = [{ kind: 'ornament' }, gap(7), urlB]
+  const closeTop = Math.max(backEnd + 10, contentLimit - stackHeight(closeGroup))
+  drawStack(doc, closeGroup, g.backCX, closeTop)
 
   // Back footer
   setDraw(doc, C_DIVIDER)
   doc.setLineWidth(0.2)
-  doc.line(g.backLeft + 12, footerY - 6, g.backRight - 12, footerY - 6)
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(7)
-  setTxt(doc, C_MUTED)
-  doc.text('Printed by Lulu Press · tellmeyourstory.uk', g.backCX, footerY, { align: 'center' })
+  doc.line(g.backLeft + g.safe, footerRuleY, g.backRight - g.safe, footerRuleY)
+  drawStack(doc, [
+    fitText(doc, 'Printed by Lulu Press · tellmeyourstory.uk', 'normal', BACK_FOOT_PT, 6, g.safeW, 1, C_MUTED),
+  ], g.backCX, footerBase - ascMm(BACK_FOOT_PT))
 
   return doc.output('blob')
-}
-
-// ─── Fallback: front cover text only ─────────────────────────────────────────
-
-function renderFrontTextOnly(doc: jsPDF, title: string, subtitle: string, g: CoverGeometry) {
-  const midY = (g.contentTop + g.contentBot) / 2
-  const maxW = g.panelW - 28
-
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(9)
-  setTxt(doc, C_MUTED)
-  doc.text('A MEMORY WORTH KEEPING', g.frontCX, midY - 40, { align: 'center', maxWidth: maxW })
-
-  ornament(doc, g.frontCX, midY - 30)
-
-  doc.setFont('EBGaramond', 'bold')
-  doc.setFontSize(26)
-  setTxt(doc, C_PRIMARY)
-  doc.text(title, g.frontCX, midY - 12, { align: 'center', maxWidth: maxW })
-
-  ornament(doc, g.frontCX, midY + 6)
-
-  doc.setFont('EBGaramond', 'italic')
-  doc.setFontSize(10)
-  setTxt(doc, C_SECONDARY)
-  doc.text(subtitle, g.frontCX, midY + 20, { align: 'center', maxWidth: maxW })
 }
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
@@ -662,19 +526,21 @@ export function getCoverDimensions(
   pageCount: number,
   bindingType: BindingType = 'softcover',
 ) {
-  const spine     = getSpineWidthMm(pageCount)
+  const spine = getSpineWidthMm(pageCount)
   const sheetEdge = EDGE_ALLOWANCE[bindingType] ?? EDGE_ALLOWANCE.softcover
-  const lostEdge  = LOST_EDGE[bindingType] ?? LOST_EDGE.softcover
-  const flap      = bindingType === 'dustjacket' ? FLAP_W : 0
+  const flap = bindingType === 'dustjacket' ? FLAP_W : 0
+  const width = TRIM_W * 2 + spine + sheetEdge * 2 + flap * 2
+  const height = TRIM_H + sheetEdge * 2
+  const g: CoverGeometry = coverGeometry(width, height, spine, bindingType)
 
   return {
-    width_mm:  TRIM_W * 2 + spine + sheetEdge * 2 + flap * 2,
-    height_mm: TRIM_H + sheetEdge * 2,
+    width_mm:  width,
+    height_mm: height,
     spine_mm:  spine,
     /** Per-side sheet allowance — for sizing the PDF. */
     edge_mm:   sheetEdge,
     /** Per-side loss — where the visible cover starts. For layout. */
-    visible_edge_mm: lostEdge,
+    visible_edge_mm: g.edge,
     /** Finished board size — page plus overhang. */
     board_w_mm: TRIM_W + (BOARD_OVERHANG[bindingType] ?? 0),
     board_h_mm: TRIM_H + (BOARD_OVERHANG[bindingType] ?? 0) * 2,
