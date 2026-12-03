@@ -658,8 +658,29 @@ const CLOSING_QR_URL =
   'https://tellmeyourstory.uk/?utm_source=printed_book&utm_medium=qr&utm_campaign=closing_page'
 const CLOSING_QR_SIZE = 16 // mm
 
+/** Lulu's minimum interior page count. Short books are padded up to it. */
+const LULU_MIN_PAGES = 32
+
+/**
+ * The closing page is always the book's final page, and always a verso (even
+ * page): ensureRecto() leaves the last content page odd, so the closing page
+ * follows on an even page and the book's page count is even.
+ *
+ * Short books are padded with blank pages BEFORE the closing page, so it lands
+ * on page LULU_MIN_PAGES rather than mid-book followed by blanks.
+ */
 async function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader: Set<number>) {
   ensureRecto(doc, pageNum, skipHeader)
+
+  while (pageNum.n + 1 < LULU_MIN_PAGES) {
+    doc.addPage()
+    pageNum.n++
+    pageBg(doc)
+    skipHeader.add(pageNum.n)
+  }
+  // Keeps the closing page on an even page even if LULU_MIN_PAGES were odd.
+  ensureRecto(doc, pageNum, skipHeader)
+
   doc.addPage()
   pageNum.n++
   pageBg(doc)
@@ -1148,12 +1169,6 @@ const storyProfile = await fetchStoryProfile(project.id)
   const tocPageRef = { n: tocPageNum }
   renderTableOfContents(doc, answeredChapters, chapterPages, tocPageRef, skipHeader)
 
-const LULU_MIN_PAGES = 32
-while (doc.getNumberOfPages() < LULU_MIN_PAGES) {
-  doc.addPage()
-  pageBg(doc)
-  skipHeader.add(doc.getNumberOfPages())
-}
 
   return doc
 }
