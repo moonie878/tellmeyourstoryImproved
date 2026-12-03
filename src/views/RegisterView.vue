@@ -50,8 +50,10 @@
         </button>
 
         <p class="mt-2 text-center text-xs text-stone-400">
-          By continuing you agree to our
-          <router-link to="/privacy" class="underline hover:text-stone-600">privacy policy</router-link>
+          By continuing you confirm you're 18 or over and agree to our
+          <router-link to="/terms" class="underline hover:text-stone-600">terms</router-link>
+          and
+          <router-link to="/privacy" class="underline hover:text-stone-600">privacy policy</router-link>,
           and may receive occasional product updates.
         </p>
 
@@ -174,6 +176,12 @@
             <span v-else-if="selectedPlan">Create account & continue to checkout</span>
             <span v-else>Create account — it's free</span>
           </button>
+          <p v-if="!success" class="mt-2 text-center text-xs text-stone-400">
+            By creating an account you confirm you're 18 or over and agree to our
+            <router-link to="/terms" class="underline hover:text-stone-600">terms</router-link>
+            and
+            <router-link to="/privacy" class="underline hover:text-stone-600">privacy policy</router-link>.
+          </p>
 
         </div>
       </div>
