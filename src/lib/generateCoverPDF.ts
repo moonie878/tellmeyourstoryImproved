@@ -406,13 +406,9 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   // ── Spine ──────────────────────────────────────────────────────────────────
 
   if (g.spine > 0) {
-    // No separate spine fill: the sheet background (C_PAGE_BG) runs straight
-    // across, so a binding that sits a little off the folds shows no colour edge.
-
-    setDraw(doc, C_DIVIDER)
-    doc.setLineWidth(0.3)
-    doc.line(g.spineLeft,  g.boardTop, g.spineLeft,  g.boardBot)
-    doc.line(g.spineRight, g.boardTop, g.spineRight, g.boardBot)
+    // No spine fill and no rules on the folds: the sheet background
+    // (C_PAGE_BG) runs straight across, so a binding that sits a little off
+    // the folds shows no colour edge or stray line.
 
     // Only letter a spine wide enough to carry type legibly.
     if (g.spine >= 6) {
@@ -458,8 +454,10 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   // ── Back cover ─────────────────────────────────────────────────────────────
 
   // Header band bleeds off the top and outer edge so it still reaches the board
-  // edge after the wrap folds under. Its label is centred in the visible band,
-  // and the band is made tall enough that the label clears the safe line.
+  // edge after the wrap folds under, and stops HEADER_SPINE_GAP short of the
+  // spine fold so a binding shift never puts a dark edge on the spine. Its
+  // label is centred in the visible part of the band, across and down, and
+  // the band is tall enough that the label clears the safe line.
   const HEADER_PT = 8
   const headerTextH = ascMm(HEADER_PT) + descMm(HEADER_PT)
   const headerVisibleH = Math.max(
@@ -467,13 +465,22 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     2 * g.safe + headerTextH + 4,
   )
   const headerBot = g.boardTop + headerVisibleH
+  const HEADER_SPINE_GAP = 6
+  const headerRight = g.backRight - HEADER_SPINE_GAP
+  const headerCX = (g.backLeft + headerRight) / 2
+  // Widest label that stays centred on headerCX, inside the safety line and
+  // at least 2mm inside the band's spine-side end.
+  const headerLabelW = 2 * Math.min(
+    headerCX - (g.backLeft + g.safe),
+    Math.min(g.backRight - g.safe, headerRight - 2) - headerCX,
+  )
 
   setFill(doc, C_DARK)
-  doc.rect(0, 0, g.backRight, headerBot, 'F')
+  doc.rect(0, 0, headerRight, headerBot, 'F')
 
   drawStack(doc, [
-    fitText(doc, 'TELL ME YOUR STORY', 'normal', HEADER_PT, 6, g.safeW, 1, C_HEADER_TX),
-  ], g.backCX, g.boardTop + (headerVisibleH - headerTextH) / 2)
+    fitText(doc, 'TELL ME YOUR STORY', 'normal', HEADER_PT, 6, headerLabelW, 1, C_HEADER_TX),
+  ], headerCX, g.boardTop + (headerVisibleH - headerTextH) / 2)
 
   const desc = 'A life told through memories, moments, and love. Created with Tell Me Your Story — capturing the stories that matter most, before they are lost.'
   const how  = 'Wherever a story was recorded aloud, a code sits beside it on the page. Scan that code with any phone camera and you will hear it told in their own voice.'

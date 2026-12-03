@@ -19,7 +19,9 @@
  *   - the sheet Lulu gave matches the template's arithmetic
  *   - front, back and spine content are centred on Lulu's board/spine centres
  *     (±0.3mm), and the front block on the board's vertical centre
- *   - every text line is centred on its panel (±0.3mm)
+ *   - every text line is centred on its panel (±0.3mm), except the back
+ *     header label, which is centred on the dark band (ends 6mm before the
+ *     spine fold); no rules on the spine folds
  *   - every text line, image and rule is inside Lulu's safety line
  *
  * Writes the PDFs to scripts/output/, plus cover-check.png: the 66-page
@@ -226,9 +228,10 @@ function readPdf(buf) {
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
   }
 
-  const items = []   // { kind: 'text'|'image'|'stroke', box (mm, y down), text?, size? }
+  const items = []   // { kind: 'text'|'image'|'stroke'|'fill', box (mm, y down), text?, size?, rgb? }
   let ctm = [1, 0, 0, 1, 0, 0]
   let lw = 1
+  let fillRgb = [0, 0, 0]
   const stack = []
   let font = null; let size = 0; let tm = null; let lm = null; let lead = 0
   let pathPts = []; let segs = 0; let curved = false
@@ -239,8 +242,10 @@ function readPdf(buf) {
     if (!/^[A-Za-z'"*]+$/.test(t)) { ops.push(t); continue }
     const n = (i) => +ops[i]
     switch (t) {
-      case 'q': stack.push({ ctm, lw }); break
-      case 'Q': ({ ctm, lw } = stack.pop()); break
+      case 'q': stack.push({ ctm, lw, fillRgb }); break
+      case 'Q': ({ ctm, lw, fillRgb } = stack.pop()); break
+      case 'rg': fillRgb = ops.map(Number); break
+      case 'g': fillRgb = [n(0), n(0), n(0)]; break
       case 'cm': ctm = mul(ops.map(Number), ctm); break
       case 'w': lw = n(0); break
       case 'BT': tm = lm = [1, 0, 0, 1, 0, 0]; break
@@ -294,7 +299,11 @@ function readPdf(buf) {
         pathPts = []; segs = 0; curved = false
         break
       }
-      case 'f': case 'F': case 'f*': case 'n':
+      case 'f': case 'F': case 'f*':
+        if (pathPts.length) items.push({ kind: 'fill', box: bbox(pathPts.map(toMm)), rgb: fillRgb })
+        pathPts = []; segs = 0; curved = false
+        break
+      case 'n':
         pathPts = []; segs = 0; curved = false
         break
       case 'Do':
@@ -365,7 +374,29 @@ function checkCase(c, pdf) {
   // Ignore the spine fold rules — they sit on the fold by design.
   const isFoldRule = (it) => it.kind === 'stroke' && it.vertical &&
     (Math.abs(cx(it.box) - g.spineLeft) < EPS || Math.abs(cx(it.box) - g.spineRight) < EPS)
-  const marks = pdf.items.filter((it) => !isFoldRule(it))
+  const marks = pdf.items.filter((it) => it.kind !== 'fill' && !isFoldRule(it))
+  if (pdf.items.some(isFoldRule)) fails.push('a rule is drawn on a spine fold')
+
+  // ── Back header band ──────────────────────────────────────────────────────
+  // The dark band at the top of the back: must bleed off the top and outer
+  // edge, stop HEADER_SPINE_GAP short of the spine fold, and carry its label
+  // centred in the band's visible part.
+  const HEADER_SPINE_GAP = 6
+  const band = pdf.items.find((it) => it.kind === 'fill' && it.rgb.every((v) => v < 0.3) &&
+    it.box.x0 < EPS && it.box.y0 < EPS && it.box.x1 < g.spineLeft)
+  let bandLabels = []
+  if (!band) fails.push('back header band not found')
+  else {
+    bandLabels = marks.filter((it) => it.kind === 'text' &&
+      cx(it.box) > band.box.x0 && cx(it.box) < band.box.x1 && cy(it.box) < band.box.y1)
+    near('header band end (spine side)', band.box.x1, g.spineLeft - HEADER_SPINE_GAP)
+    if (!bandLabels.length) fails.push('header band has no label')
+    else {
+      const lb = union(bandLabels.map((it) => it.box))
+      near('header label centre (across)', cx(lb), (Math.max(band.box.x0, g.back.x0) + band.box.x1) / 2)
+      near('header label centre (down)', cy(lb), (g.top + band.box.y1) / 2)
+    }
+  }
   const panelOf = (it) => {
     const x = cx(it.box)
     if (x < g.spineLeft) return 'back'
@@ -383,7 +414,7 @@ function checkCase(c, pdf) {
   const fb = union(frontBlock.map((it) => it.box))
   near('front content centre (across)', cx(fb), cx(g.front))
   near('front content centre (down)', cy(fb), g.cy)
-  near('back content centre (across)', cx(union(back.map((it) => it.box))), cx(g.back))
+  near('back content centre (across)', cx(union(back.filter((it) => !bandLabels.includes(it)).map((it) => it.box))), cx(g.back))
   const spineTexts = spine.filter((it) => it.kind === 'text')
   if (c.spine >= 6) {
     if (!spineTexts.length) fails.push('spine is wide enough to letter but has no text')
@@ -396,7 +427,7 @@ function checkCase(c, pdf) {
 
   // Every individual line of text is centred on its panel.
   let worstLine = { d: 0 }
-  for (const it of marks.filter((m) => m.kind === 'text' && panelOf(m) !== 'spine')) {
+  for (const it of marks.filter((m) => m.kind === 'text' && panelOf(m) !== 'spine' && !bandLabels.includes(m))) {
     const want = cx(panelOf(it) === 'front' ? g.front : g.back)
     const d = cx(it.box) - want
     if (Math.abs(d) > Math.abs(worstLine.d)) worstLine = { d, it }
