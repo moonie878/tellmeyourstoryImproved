@@ -653,7 +653,12 @@ function renderQuotePage(
 }
 
 // ─── Closing page ─────────────────────────────────────────────────
-function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader: Set<number>) {
+/** Where the closing-page QR code sends a reader of the printed book. */
+const CLOSING_QR_URL =
+  'https://tellmeyourstory.uk/?utm_source=printed_book&utm_medium=qr&utm_campaign=closing_page'
+const CLOSING_QR_SIZE = 16 // mm
+
+async function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader: Set<number>) {
   ensureRecto(doc, pageNum, skipHeader)
   doc.addPage()
   pageNum.n++
@@ -676,6 +681,23 @@ function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader: Set<n
   setTxt(doc, C_MUTED)
   doc.text('Created with Tell Me Your Story', cx, PH * 0.63, { align: 'center' })
   doc.text('tellmeyourstory.uk', cx, PH * 0.68, { align: 'center' })
+
+  // QR code inviting the reader to start a book for someone else. A failure
+  // here must never stop the export: log it and finish the page without it.
+  try {
+    const qrDataUrl = await generateQRDataUrl(CLOSING_QR_URL)
+    const qrTop = PH * 0.74 - CLOSING_QR_SIZE / 2
+    doc.addImage(qrDataUrl, 'PNG', cx - CLOSING_QR_SIZE / 2, qrTop, CLOSING_QR_SIZE, CLOSING_QR_SIZE)
+
+    const qrBottom = qrTop + CLOSING_QR_SIZE
+    doc.setFont('EBGaramond', 'italic')
+    doc.setFontSize(7)
+    setTxt(doc, C_MUTED)
+    doc.text('Someone else in your family with stories to tell?', cx, qrBottom + 4.5, { align: 'center' })
+    doc.text('Scan to start their book.', cx, qrBottom + 8, { align: 'center' })
+  } catch (err) {
+    console.error('Closing page QR render error:', err)
+  }
 }
 
 // ─── Section (question + answer + optional photo) renderer ────────
@@ -1098,7 +1120,7 @@ const storyProfile = await fetchStoryProfile(project.id)
 
   // ── Closing page ───────────────────────────────────────────────────
   onProgress(87, 'Adding closing pages…')
-  renderClosingPage(doc, pageNum, skipHeader)
+  await renderClosingPage(doc, pageNum, skipHeader)
 
   // ── Running headers ────────────────────────────────────────────────
   onProgress(88, 'Adding running headers…')
