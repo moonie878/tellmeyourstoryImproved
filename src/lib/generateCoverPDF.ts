@@ -62,7 +62,6 @@ const C_MUTED     = [140, 132, 126] as const
 const C_ACCENT    = [148, 116, 74]  as const
 const C_DIVIDER   = [221, 214, 206] as const
 const C_DARK      = [28, 25, 23]    as const
-const C_SPINE_BG  = [240, 235, 228] as const
 const C_HEADER_TX = [198, 168, 130] as const
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -407,8 +406,8 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   // ── Spine ──────────────────────────────────────────────────────────────────
 
   if (g.spine > 0) {
-    setFill(doc, C_SPINE_BG)
-    doc.rect(g.spineLeft, 0, g.spine, g.totalH, 'F')
+    // No separate spine fill: the sheet background (C_PAGE_BG) runs straight
+    // across, so a binding that sits a little off the folds shows no colour edge.
 
     setDraw(doc, C_DIVIDER)
     doc.setLineWidth(0.3)
