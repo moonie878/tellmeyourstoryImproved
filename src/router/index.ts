@@ -38,6 +38,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { requiresAuth: true } },
   { path: '/account', name: 'account', component: () => import('../views/AccountView.vue'), meta: { requiresAuth: true } },
   { path: '/story/:id', name: 'story-editor', component: () => import('../views/StoryEditorView.vue'), meta: { requiresAuth: true } },
+  { path: '/story/:id/questions', name: 'story-questions', component: () => import('../views/CustomiseQuestionsView.vue'), meta: { requiresAuth: true, prerender: false } },
 
   // ── Shared / private links (noindex) ──────────────────────────────────────
   { path: '/story/share/:token', name: 'story-share', component: () => import('../views/StoryShareView.vue') },

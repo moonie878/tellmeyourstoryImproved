@@ -232,6 +232,12 @@
                     </svg>
                     Send {{ storytellerLabel(story) }} the questions
                   </button>
+                  <router-link
+                    :to="`/story/${story.id}/questions`"
+                    class="inline-flex items-center rounded-full border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 transition hover:border-[#7C5C3B] hover:text-[#7C5C3B]"
+                  >
+                    Customise questions
+                  </router-link>
 <p v-if="hasPrintAccess()" class="mt-2 text-xs text-stone-400">
   Printed and shipped from £{{ PRINTED_BOOK_FROM_PRICE.toFixed(2) }}, UK delivery included
 </p>

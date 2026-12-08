@@ -257,6 +257,14 @@
               @go-to-section="goToSectionByIndex"
             />
           </div>
+
+          <!-- Reword, hide or add questions for this story only -->
+          <router-link
+            :to="`/story/${projectId}/questions`"
+            class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-[#7C5C3B] transition hover:border-[#7C5C3B]"
+          >
+            ✏️ Customise questions
+          </router-link>
         </div>
 
         <!-- Question card -->
