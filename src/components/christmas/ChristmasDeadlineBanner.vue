@@ -47,7 +47,17 @@
             </template>
           </template>
 
-          <!-- Print cutoff passed -->
+          <!-- Print cutoff passed: schedule the gift for Christmas morning (until Christmas Eve) -->
+          <template v-else-if="!christmasDay">
+            <span class="mr-1" aria-hidden="true">🎁</span>
+            <strong class="font-semibold">Too late for the post?</strong>
+            <span class="sm:hidden"> Schedule it for Christmas morning.</span>
+            <span class="hidden sm:inline">
+              Schedule their gift for Christmas morning. We'll email it to them at the time you choose<template v-if="showDiscount">, and gifts are {{ discountPercent }}% off</template>.
+            </span>
+          </template>
+
+          <!-- Christmas Day: too late to schedule, so give it instantly -->
           <template v-else>
             <span class="mr-1" aria-hidden="true">✨</span>
             <strong v-if="showDiscount" class="font-semibold">{{ discountPercent }}% off digital gifts —</strong>
@@ -92,6 +102,7 @@ import {
   christmasPhase,
   daysUntilPrintCutoff,
   isDiscountWindow,
+  isChristmasDayUK,
   type ChristmasPhase,
 } from '../../lib/christmas'
 import { track } from '../../lib/analytics'
@@ -100,10 +111,16 @@ import { track } from '../../lib/analytics'
  * Dismissal is remembered per phase in localStorage, so:
  *  - once closed, it stays closed across page loads and visits, but
  *  - it comes back once when the message changes (countdown, then digital).
+ *
+ * The 'digital' key carries a suffix since the scheduled-gift message
+ * (December 2026), so people who closed the old "give it digitally" banner see
+ * the new message once.
  */
-const dismissKey = (p: ChristmasPhase) => `tmys_xmas_banner_dismissed_${CHRISTMAS_YEAR}_${p}`
+const dismissKey = (p: ChristmasPhase) =>
+  `tmys_xmas_banner_dismissed_${CHRISTMAS_YEAR}_${p === 'digital' ? 'digital_scheduled' : p}`
 
 const phase = ref<ChristmasPhase>('off')
+const christmasDay = ref(false)
 const printDays = ref(0)
 const dismissed = ref(true) // hidden until storage is checked — avoids a flash
 
@@ -151,6 +168,7 @@ const ctaClasses = computed(() => {
 
 const ctaLabel = computed(() => {
   if (onSale.value) return 'Shop the sale'
+  if (phase.value === 'digital' && !christmasDay.value) return 'Schedule a gift'
   if (showDiscount.value) return `Get ${discountPercent.value}% off`
   return phase.value === 'digital' ? 'Buy a digital gift' : 'Christmas gifts'
 })
@@ -185,6 +203,7 @@ onMounted(async () => {
   if ((window as unknown as { __TMYS_PRERENDER__?: boolean }).__TMYS_PRERENDER__) return
 
   phase.value = christmasPhase()
+  christmasDay.value = isChristmasDayUK()
   printDays.value = daysUntilPrintCutoff()
 
   try {

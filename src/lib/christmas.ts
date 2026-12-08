@@ -89,6 +89,15 @@ export function daysUntilChristmas(): number {
 }
 
 /**
+ * True on Christmas Day itself, UK time. By then "schedule it for Christmas
+ * morning" no longer makes sense, so the banner goes back to the instant gift.
+ */
+export function isChristmasDayUK(now = new Date()): boolean {
+  const ukDate = now.toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) // "YYYY-MM-DD"
+  return ukDate === `${CHRISTMAS_YEAR}-12-25`
+}
+
+/**
  * Which message the banner should show.
  *
  *  'early'     — season start until 14 days before the print cutoff
