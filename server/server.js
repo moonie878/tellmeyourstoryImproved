@@ -3797,6 +3797,10 @@ function crmEmailShell({ heading, body, ctaLabel, ctaUrl, whyLine, email }) {
 
 const P = 'style="font-size: 15px; color: #3C3530; line-height: 1.7; margin: 0 0 16px;"'
 
+// Midnight at the start of Christmas Day, UK time (GMT in December, so the same
+// as UTC). Christmas emails can't be sent from this moment on. Update each year.
+const CHRISTMAS_SEND_BEFORE = '2026-12-25T00:00:00Z'
+
 const CRM_TEMPLATES = [
   {
     id: 'welcome',
@@ -3896,7 +3900,66 @@ const CRM_TEMPLATES = [
       whyLine: `You're getting this because you have an account at tellmeyourstory.uk and said yes to emails.`,
     }),
   },
+  {
+    id: 'xmas_scheduled_gift',
+    label: 'Christmas: schedule the gift (launch)',
+    appliesTo: ['paid_idle', 'ready_to_print', 'printed', 'engaged', 'writing', 'dormant', 'empty', 'new'],
+    // Only makes sense before Christmas Day; refuses to send from midnight UK time.
+    sendBefore: CHRISTMAS_SEND_BEFORE,
+    subject: () => 'Too late for the post? Schedule it for Christmas morning',
+    build: (c) => {
+      // Read live, so the email can only mention a discount checkout applies.
+      const off = activeCampaignPercent('christmas')
+      return {
+        heading: 'Their gift can arrive at 7am on Christmas Day',
+        body: `
+        <p ${P}>${c.firstName ? `Hi ${c.firstName}, t` : 'T'}he last safe date for posting a printed book has gone, so this week I added something for anyone still sorting out Christmas.</p>
+        <p ${P}>When you buy a Tell Me Your Story gift now, you can choose the date and time we email it to them. Pick 7am on Christmas Day and it will be waiting when they wake up, with your message and a button to open it. You get a confirmation straight away, with a copy of the link in case you'd rather hand it over yourself.</p>
+        <p ${P}>If you choose the Keepsake, the printed hardback is still included. It's printed once their stories are written, so the post doesn't matter.</p>
+        <p ${P}>The other new thing came from two of you asking for it. You can now add your own questions, reword mine, hide any that don't fit, and choose which question goes to them next. It's under Customise questions on each story.</p>
+        ${off ? `<p ${P}>Gifts are ${off}% off until 31 December through the button below.</p>` : ''}`,
+        ctaLabel: 'Schedule a gift',
+        ctaUrl: `${SITE_URL}/gift?campaign=christmas`,
+        whyLine: `You're getting this because you have an account at tellmeyourstory.uk and said yes to emails.`,
+      }
+    },
+  },
+  {
+    id: 'xmas_last_chance',
+    label: 'Christmas: last chance to schedule (22 Dec)',
+    appliesTo: ['paid_idle', 'ready_to_print', 'printed', 'engaged', 'writing', 'dormant', 'empty', 'new'],
+    sendBefore: CHRISTMAS_SEND_BEFORE,
+    subject: () => 'There is still time to give it for Christmas morning',
+    build: (c) => {
+      const off = activeCampaignPercent('christmas')
+      return {
+        heading: 'Three days left to schedule it',
+        body: `
+        <p ${P}>${c.firstName ? `Hi ${c.firstName}, a` : 'A'} short one. If you're still missing a present for a parent or grandparent, you can buy a Tell Me Your Story gift today and have it emailed to them at 7am on Christmas Day.</p>
+        <p ${P}>It takes a couple of minutes. Choose the gift, add their email address and your message, then pick the date and time. You'll get a confirmation straight away.</p>
+        <p ${P}>You can schedule it right up to Christmas Eve. After that you can still buy one and pass the link on yourself the moment you've paid.</p>
+        ${off ? `<p ${P}>Gifts are ${off}% off until 31 December through the button below.</p>` : ''}`,
+        ctaLabel: 'Schedule their gift',
+        ctaUrl: `${SITE_URL}/gift?campaign=christmas`,
+        whyLine: `You're getting this because you have an account at tellmeyourstory.uk and said yes to emails.`,
+      }
+    },
+  },
 ]
+
+/**
+ * Why a template can't be sent right now, or '' if it can.
+ *  needsSale:  only while SITE_SALE is running, so it never promises a discount
+ *              checkout has stopped applying.
+ *  sendBefore: only before this moment (ISO string), e.g. the Christmas emails.
+ */
+function crmTemplateBlockedReason(tpl) {
+  if (tpl.needsSale && !siteSalePercent()) return 'The sale is not running, so this email cannot be sent'
+  if (tpl.sendBefore && Date.now() >= new Date(tpl.sendBefore).getTime()) {
+    return 'This email was only for before Christmas, so it can no longer be sent'
+  }
+  return ''
+}
 
 /** Everything a template needs about one person. */
 async function crmUserContext(userId) {
@@ -3943,7 +4006,8 @@ async function crmUserContext(userId) {
 function crmRenderTemplate(templateId, ctx) {
   const tpl = CRM_TEMPLATES.find((t) => t.id === templateId)
   if (!tpl) throw new Error('Unknown template')
-  if (tpl.needsSale && !siteSalePercent()) throw new Error('The sale is not running, so this email cannot be sent')
+  const blocked = crmTemplateBlockedReason(tpl)
+  if (blocked) throw Object.assign(new Error(blocked), { blocked: true })
 
   const parts = tpl.build(ctx)
   return {
@@ -4030,7 +4094,10 @@ async function crmSendOne(userId, templateId, { allowTestAccounts = false } = {}
 
   const rendered = crmRenderTemplate(String(templateId), ctx)
 
-  await resend.emails.send({
+  // Resend reports most failures (bad address, rate limit, unverified domain) in
+  // { error } rather than by throwing. Only record the send once Resend has
+  // accepted it, so a failed email isn't marked as sent and skipped next time.
+  const { error: sendError } = await resend.emails.send({
     from: 'Tell Me Your Story <mark-griffiths@tellmeyourstory.uk>',
     to: ctx.email,
     replyTo: 'mark-griffiths@tellmeyourstory.uk',
@@ -4041,6 +4108,9 @@ async function crmSendOne(userId, templateId, { allowTestAccounts = false } = {}
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
   })
+  if (sendError) {
+    throw new Error(`Resend refused the email to ${ctx.email}: ${sendError.message || sendError.name || 'unknown error'}`)
+  }
 
   await supabaseAdmin.from('nurture_emails').insert({ user_id: ctx.user.id, email_type: emailType })
   console.log('CRM manual send:', emailType, '->', ctx.email)
@@ -4088,7 +4158,7 @@ app.post('/admin/crm/email', async (req, res) => {
     res.json({ ok: true, to: result.to, emailType: result.emailType })
   } catch (err) {
     console.error('CRM send error:', err.message)
-    res.status(500).json({ error: err.message.includes('sale') ? err.message : 'Could not send it' })
+    res.status(err.blocked ? 400 : 500).json({ error: err.blocked ? err.message : 'Could not send it' })
   }
 })
 
@@ -4113,9 +4183,8 @@ app.post('/admin/crm/email-bulk', async (req, res) => {
   }
   const tpl = CRM_TEMPLATES.find((t) => t.id === templateId)
   if (!tpl) return res.status(400).json({ error: 'Unknown template' })
-  if (tpl.needsSale && !siteSalePercent()) {
-    return res.status(400).json({ error: 'The sale is not running, so this email cannot be sent' })
-  }
+  const blocked = crmTemplateBlockedReason(tpl)
+  if (blocked) return res.status(400).json({ error: blocked })
   if (crmBulkRunning) return res.status(409).json({ error: 'A bulk send is already running' })
 
   crmBulkRunning = true
