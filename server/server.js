@@ -4138,12 +4138,19 @@ app.post('/admin/crm/email', async (req, res) => {
 
     // A test goes to you, never to them.
     if (test) {
-      await resend.emails.send({
+      // Same check as crmSendOne: Resend reports most failures in { error }
+      // rather than by throwing, so a refused test must not look like it went.
+      const { error: testError } = await resend.emails.send({
         from: 'Tell Me Your Story <mark-griffiths@tellmeyourstory.uk>',
         to: admin.email,
         subject: `[TEST] ${rendered.subject}`,
         html: rendered.html,
       })
+      if (testError) {
+        const why = testError.message || testError.name || 'unknown error'
+        console.error('CRM test send refused by Resend:', why)
+        return res.status(502).json({ error: `The test email failed: ${why}` })
+      }
       return res.json({ ok: true, test: true, to: admin.email })
     }
 
