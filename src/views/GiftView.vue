@@ -4,13 +4,24 @@
     <div class="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-sm">
       <p class="text-5xl">🎁</p>
       <h1 class="mt-4 font-display text-2xl font-bold text-stone-900">Gift purchased</h1>
-      <p class="mt-3 text-sm leading-6 text-stone-600">
-        We're sending your gift link to your email now. Share it with them whenever you're ready.
-      </p>
-      <p class="mt-3 text-sm leading-6 text-stone-600">
-        Giving it in person? Print the email or write the link in a card — it works whenever they open it,
-        and there's no deadline to use it.
-      </p>
+      <template v-if="route.query.scheduled">
+        <p class="mt-3 text-sm leading-6 text-stone-600">
+          We'll email your gift to them at the time you chose. We're sending you a confirmation now,
+          with the gift link as a backup.
+        </p>
+        <p class="mt-3 text-sm leading-6 text-stone-600">
+          Need to change the date or their address? Just reply to your confirmation email.
+        </p>
+      </template>
+      <template v-else>
+        <p class="mt-3 text-sm leading-6 text-stone-600">
+          We're sending your gift link to your email now. Share it with them whenever you're ready.
+        </p>
+        <p class="mt-3 text-sm leading-6 text-stone-600">
+          Giving it in person? Print the email or write the link in a card — it works whenever they open it,
+          and there's no deadline to use it.
+        </p>
+      </template>
       <p class="mt-4 text-xs text-stone-400">
         Can't find the email? Check your spam folder or contact
         <a href="mailto:hello@tellmeyourstory.uk" class="text-[#7C5C3B] hover:underline">hello@tellmeyourstory.uk</a>
@@ -62,7 +73,7 @@
             <div class="mt-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-[#8C847E] md:justify-start">
               <span>✦ One-time payment</span>
               <span>✦ No subscription</span>
-              <span>✦ Instant gift link — no waiting for delivery</span>
+              <span>✦ Instant gift link, or emailed to them on the day</span>
             </div>
           </div>
 
@@ -290,7 +301,7 @@
             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#1C1917] font-display text-lg font-bold text-white">2</div>
             <p class="mt-4 text-sm font-semibold text-stone-900">Share it whenever</p>
             <p class="mt-2 text-xs leading-5 text-stone-500">
-              Forward the email, copy the link into a card, or send it by WhatsApp. There's no expiry — share it when the moment feels right.
+              Forward the email, copy the link into a card, or send it by WhatsApp. Or we can email it to them on the day you choose, like Christmas morning. There's no expiry.
             </p>
           </div>
           <div class="text-center">
@@ -337,10 +348,11 @@
     <Transition name="fade">
       <div
         v-if="selectedProduct"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+        class="fixed inset-0 z-50 flex overflow-y-auto bg-black/50 px-4 py-6"
         @click.self="selectedKey = null"
       >
-        <div class="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
+        <!-- m-auto + the scrolling overlay: centred when it fits, scrolls on a short phone screen. -->
+        <div class="m-auto w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
 
           <!-- Modal header -->
           <div class="bg-[#F5F0E8] px-6 py-5">
@@ -351,37 +363,125 @@
           </div>
 
           <div class="px-6 py-5">
+            <!-- Inputs are 16px below sm, so iOS doesn't zoom in when one is tapped. -->
             <div class="space-y-4">
               <div>
-                <label class="text-xs font-medium text-stone-700">Who's it for?</label>
+                <label for="gift-recipient-name" class="text-xs font-medium text-stone-700">Who's it for?</label>
                 <input
+                  id="gift-recipient-name"
                   v-model="form.recipientName"
                   type="text"
+                  maxlength="100"
                   placeholder="Mum, Dad, Grandad…"
-                  class="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm focus:border-[#7C5C3B] focus:outline-none focus:ring-1 focus:ring-[#7C5C3B]/30"
+                  :class="inputClass"
                 />
               </div>
               <div>
-                <label class="text-xs font-medium text-stone-700">Your email</label>
+                <label for="gift-buyer-email" class="text-xs font-medium text-stone-700">Your email</label>
                 <input
+                  id="gift-buyer-email"
                   v-model="form.buyerEmail"
                   type="email"
+                  autocomplete="email"
                   placeholder="you@email.com"
-                  class="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm focus:border-[#7C5C3B] focus:outline-none focus:ring-1 focus:ring-[#7C5C3B]/30"
+                  :class="inputClass"
                 />
-                <p class="mt-1 text-[11px] text-stone-400">We'll send the gift link here</p>
+                <p class="mt-1 text-[11px] text-stone-400">
+                  {{ form.deliveryMode === 'scheduled' ? "We'll send your confirmation and a backup link here" : "We'll send the gift link here" }}
+                </p>
               </div>
               <div>
-                <label class="text-xs font-medium text-stone-700">A personal message <span class="text-stone-400">(optional)</span></label>
+                <label for="gift-message" class="text-xs font-medium text-stone-700">A personal message <span class="text-stone-400">(optional)</span></label>
                 <textarea
+                  id="gift-message"
                   v-model="form.giftMessage"
                   rows="3"
+                  :maxlength="GIFT_MESSAGE_MAX"
                   placeholder="I'd love to hear your stories. No rush — just talk whenever you fancy it 🤍"
-                  class="mt-1.5 w-full resize-none rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm focus:border-[#7C5C3B] focus:outline-none focus:ring-1 focus:ring-[#7C5C3B]/30"
+                  :class="[inputClass, 'resize-none']"
                 />
-                <p class="mt-1 text-[11px] text-stone-400">They'll see this when they open the gift</p>
+                <p class="mt-1 flex justify-between gap-3 text-[11px] text-stone-400">
+                  <span>They'll see this when they open the gift</span>
+                  <span v-if="form.giftMessage.length > GIFT_MESSAGE_MAX - 100">{{ form.giftMessage.length }}/{{ GIFT_MESSAGE_MAX }}</span>
+                </p>
+              </div>
+
+              <!-- How the gift reaches them -->
+              <fieldset>
+                <legend class="text-xs font-medium text-stone-700">How should it reach them?</legend>
+                <div class="mt-1.5 space-y-2">
+                  <label
+                    class="flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition"
+                    :class="form.deliveryMode === 'buyer' ? 'border-[#7C5C3B] bg-[#FAF7F4]' : 'border-stone-200'"
+                  >
+                    <input v-model="form.deliveryMode" type="radio" value="buyer" class="mt-1 accent-[#7C5C3B]" />
+                    <span class="text-sm text-stone-800">Send the gift link to me</span>
+                  </label>
+                  <label
+                    class="flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition"
+                    :class="form.deliveryMode === 'scheduled' ? 'border-[#7C5C3B] bg-[#FAF7F4]' : 'border-stone-200'"
+                  >
+                    <input v-model="form.deliveryMode" type="radio" value="scheduled" class="mt-1 accent-[#7C5C3B]" />
+                    <span class="text-sm text-stone-800">Email it to them on a date I choose</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div v-if="form.deliveryMode === 'scheduled'" class="space-y-4 rounded-2xl bg-stone-50 p-4">
+                <div>
+                  <label for="gift-recipient-email" class="text-xs font-medium text-stone-700">Their email</label>
+                  <input
+                    id="gift-recipient-email"
+                    v-model="form.recipientEmail"
+                    type="email"
+                    autocomplete="off"
+                    placeholder="their@email.com"
+                    :class="inputClassWhite"
+                  />
+                </div>
+                <div class="grid grid-cols-[1.4fr_1fr] gap-3">
+                  <div>
+                    <label for="gift-deliver-date" class="text-xs font-medium text-stone-700">Date</label>
+                    <input
+                      id="gift-deliver-date"
+                      v-model="form.deliverDate"
+                      type="date"
+                      :min="minDate"
+                      :max="maxDate"
+                      :class="inputClassWhite"
+                    />
+                  </div>
+                  <div>
+                    <label for="gift-deliver-time" class="text-xs font-medium text-stone-700">Time (UK)</label>
+                    <select
+                      id="gift-deliver-time"
+                      v-model="form.deliverTime"
+                      :class="inputClassWhite"
+                    >
+                      <option v-for="t in DELIVERY_TIMES" :key="t.value" :value="t.value">{{ t.label }}</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label for="gift-buyer-name" class="text-xs font-medium text-stone-700">Your name, as they'll see it</label>
+                  <input
+                    id="gift-buyer-name"
+                    v-model="form.buyerDisplayName"
+                    type="text"
+                    :maxlength="GIFT_NAME_MAX"
+                    autocomplete="name"
+                    placeholder="Sarah"
+                    :class="inputClassWhite"
+                  />
+                  <p class="mt-1 text-[11px] text-stone-400">The email will say it's from {{ form.buyerDisplayName.trim() || 'you' }}</p>
+                </div>
               </div>
             </div>
+
+            <p
+              v-if="deliverySummary"
+              class="mt-4 rounded-xl bg-[#F5F0E8] px-3.5 py-3 text-sm leading-6 text-stone-700"
+            >{{ deliverySummary }}</p>
 
             <p v-if="formError" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{{ formError }}</p>
 
@@ -416,6 +516,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import { PRINT_CUTOFF_LABEL, isChristmasSeason, canStillOrderPrint } from '../lib/christmas'
+import {
+  GIFT_MESSAGE_MAX, GIFT_NAME_MAX, DELIVERY_TIMES,
+  londonToday, latestDate, isFutureLondon, describeDelivery, isEmail,
+} from '../lib/giftSchedule'
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'
 const printFrom = PRINTED_BOOK_FROM_PRICE.toFixed(2)
@@ -638,6 +742,42 @@ const form = ref({
   recipientName: '',
   buyerEmail: '',
   giftMessage: '',
+  deliveryMode: 'buyer' as 'buyer' | 'scheduled',
+  recipientEmail: '',
+  deliverDate: '',
+  deliverTime: '07:00',
+  buyerDisplayName: '',
+})
+
+// Below sm the inputs are 16px, so iOS Safari doesn't zoom when one is tapped.
+const INPUT_BASE =
+  'mt-1.5 w-full rounded-xl border border-stone-200 px-3.5 py-3 text-base sm:text-sm focus:border-[#7C5C3B] focus:outline-none focus:ring-1 focus:ring-[#7C5C3B]/30'
+const inputClass = `${INPUT_BASE} bg-stone-50`
+const inputClassWhite = `${INPUT_BASE} bg-white`
+
+// The prerendered page is built once, so these are worked out in the browser
+// when the modal is used, not at build time.
+const minDate = computed(() => (selectedKey.value ? londonToday() : ''))
+const maxDate = computed(() => (selectedKey.value ? latestDate() : ''))
+
+/** Problem with the scheduled-delivery fields, or '' if they're fine. */
+function scheduleProblem(): string {
+  const f = form.value
+  if (!isEmail(f.recipientEmail)) return 'Please check their email address'
+  if (!f.deliverDate) return 'Please choose the date to email it to them'
+  if (f.deliverDate > latestDate()) return 'Please choose a date within the next 12 months'
+  if (!isFutureLondon(f.deliverDate, f.deliverTime)) return 'Please choose a time in the future (UK time)'
+  if (!f.buyerDisplayName.trim()) return "Please add your name as they'll see it"
+  return ''
+}
+
+/** "We'll email Mum at mum@example.com at 7:00am on Friday 25 December." */
+const deliverySummary = computed(() => {
+  const f = form.value
+  if (f.deliveryMode !== 'scheduled') return ''
+  if (!isEmail(f.recipientEmail) || !f.deliverDate || !isFutureLondon(f.deliverDate, f.deliverTime)) return ''
+  const who = f.recipientName.trim() || 'them'
+  return `We'll email ${who} at ${f.recipientEmail.trim()} at ${describeDelivery(f.deliverDate, f.deliverTime)} (UK time).`
 })
 
 function selectProduct(product: GiftProduct) {
@@ -650,9 +790,19 @@ async function handleGiftCheckout() {
     formError.value = 'Please enter who the gift is for'
     return
   }
-  if (!form.value.buyerEmail.trim()) {
-    formError.value = 'Please enter your email so we can send you the gift link'
+  if (!isEmail(form.value.buyerEmail)) {
+    formError.value = form.value.deliveryMode === 'scheduled'
+      ? 'Please enter your email so we can send you a confirmation'
+      : 'Please enter your email so we can send you the gift link'
     return
+  }
+  const scheduled = form.value.deliveryMode === 'scheduled'
+  if (scheduled) {
+    const problem = scheduleProblem()
+    if (problem) {
+      formError.value = problem
+      return
+    }
   }
 
   loading.value = true
@@ -664,10 +814,17 @@ async function handleGiftCheckout() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         productKey:      selectedProduct.value!.key,
-        buyerEmail:      form.value.buyerEmail,
+        buyerEmail:      form.value.buyerEmail.trim(),
         recipientName:   form.value.recipientName,
         giftMessage:     form.value.giftMessage,
         campaign:        campaignKey,
+        ...(scheduled ? {
+          deliveryMode:     'scheduled',
+          recipientEmail:   form.value.recipientEmail.trim(),
+          deliverDate:      form.value.deliverDate,
+          deliverTime:      form.value.deliverTime,
+          buyerDisplayName: form.value.buyerDisplayName.trim(),
+        } : {}),
       }),
     })
 
@@ -675,7 +832,10 @@ async function handleGiftCheckout() {
     if (data.url) {
       window.location.href = data.url
     } else {
-      formError.value = 'Something went wrong. Please try again.'
+      // The server's checks (UK time, message length) explain themselves.
+      formError.value = response.status === 400 && data.error
+        ? data.error
+        : 'Something went wrong. Please try again.'
     }
   } catch {
     formError.value = 'Could not connect. Please try again.'

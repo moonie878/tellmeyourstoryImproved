@@ -1,7 +1,7 @@
 <template>
   <LegalPageLayout
     title="Privacy Policy"
-    last-updated="6 October 2026"
+    last-updated="8 December 2026"
   >
     <h2>1. Who we are</h2>
     <p>
@@ -40,6 +40,7 @@
     <p><strong>Purchase information.</strong> What you bought, when, how much you paid, and a reference to the payment. Card details are handled entirely by Stripe and never reach our systems.</p>
     <p><strong>Delivery information.</strong> For printed books: the recipient's name and postal address.</p>
     <p><strong>Information about other people.</strong> Stories are usually told by someone other than the account holder — a parent, a grandparent, another relative. Their voice, their name, their photographs and the details of their life are personal information about them, not about you. Sections 6 and 7 explain how we treat that.</p>
+    <p><strong>Gift recipients.</strong> If you ask us to email a gift to someone on a date you choose, we store their email address only to deliver the gift on that date.</p>
     <p><strong>Technical information.</strong> Our servers keep standard request logs, including IP addresses, for security and troubleshooting. We use IP addresses temporarily to block abuse and automated attacks.</p>
 
     <h2>4. Why we use it, and our legal basis</h2>

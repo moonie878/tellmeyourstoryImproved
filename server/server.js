@@ -8,6 +8,8 @@ const crypto = require('crypto')
 const multer = require('multer')
 const { Resend } = require('resend')
 const { storeRecording } = require('./audio')
+const { parseGiftDelivery } = require('./giftSchedule')
+const { redeemUrl, sendBuyerConfirmation, deliverDueGifts } = require('./giftDelivery')
 require('dotenv').config()
 
 const app = express()
@@ -233,61 +235,74 @@ app.post(
         const {
           productKey, buyerEmail, recipientEmail, recipientName,
           giftMessage, accessType, variant, storyType: giftStoryType,
+          deliveryMode, deliverAt: rawDeliverAt, buyerDisplayName,
         } = session.metadata
 
-        const { data: giftRecord, error: giftError } = await supabaseAdmin
+        // Scheduled only if checkout validated all three. Anything else falls
+        // back to the original behaviour: the link goes to the buyer.
+        const deliverAtDate = rawDeliverAt ? new Date(rawDeliverAt) : null
+        const scheduled =
+          deliveryMode === 'scheduled' &&
+          deliverAtDate && !Number.isNaN(deliverAtDate.getTime()) &&
+          Boolean(recipientEmail)
+
+        // ignoreDuplicates + the unique index on stripe_session_id: if Stripe
+        // sends this webhook twice, the second insert returns no row and we
+        // skip the emails, instead of creating a second gift and emailing twice.
+        const { data: giftRows, error: giftError } = await supabaseAdmin
           .from('gift_purchases')
-          .insert({
-            stripe_session_id: session.id,
-            product_key:       productKey,
-            buyer_email:       buyerEmail,
-            recipient_email:   recipientEmail,
-            recipient_name:    recipientName,
-            gift_message:      giftMessage,
-            access_type:       accessType,
+          .upsert({
+            stripe_session_id:  session.id,
+            product_key:        productKey,
+            buyer_email:        buyerEmail,
+            recipient_email:    recipientEmail || null,
+            recipient_name:     recipientName,
+            gift_message:       giftMessage,
+            access_type:        accessType,
             variant,
-            story_type:        giftStoryType,
-          })
+            story_type:         giftStoryType,
+            buyer_display_name: scheduled ? buyerDisplayName || null : null,
+            deliver_at:         scheduled ? deliverAtDate.toISOString() : null,
+          }, { onConflict: 'stripe_session_id', ignoreDuplicates: true })
           .select('token')
-          .single()
+
+        const giftRecord = giftRows?.[0]
 
         if (giftError) {
           console.error('Gift record creation error:', giftError)
+        } else if (!giftRecord) {
+          console.log('Gift already recorded for this session, skipping emails:', session.id)
         } else {
-          const redemptionUrl = `${FRONTEND_URL}/gift/redeem/${giftRecord.token}`
+          const redemptionUrl = redeemUrl(FRONTEND_URL, giftRecord.token)
+          const sendingNow = scheduled && deliverAtDate.getTime() <= Date.now()
+
+          // The buyer always hears straight away, with the link as a backup.
           try {
-            await resend.emails.send({
-              from:    'Tell Me Your Story <gifts@tellmeyourstory.uk>',
-              to:      buyerEmail,
-              subject: `🎁 Your gift for ${recipientName} is ready`,
-              html: `
-                <div style="font-family: Georgia, serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-                  <h1 style="font-size: 28px; color: #1C1917;">Your gift is ready 🎁</h1>
-                  <p style="font-size: 15px; color: #5C534E; line-height: 1.7;">
-                    You've gifted <strong>${recipientName}</strong> access to Tell Me Your Story.
-                    Share the link below whenever you're ready.
-                  </p>
-                  <div style="background: #F5F0E8; border-radius: 16px; padding: 24px; margin: 24px 0; text-align: center;">
-                    <p style="font-size: 12px; color: #9C7C5C; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.1em;">Gift link</p>
-                    <a href="${redemptionUrl}" style="font-size: 14px; color: #7C5C3B; word-break: break-all;">${redemptionUrl}</a>
-                  </div>
-                  ${giftMessage ? `
-                  <div style="border-left: 3px solid #7C5C3B; padding: 12px 20px; margin: 24px 0; background: #FAF7F4; border-radius: 0 12px 12px 0;">
-                    <p style="font-size: 14px; color: #3C3530; font-style: italic;">"${giftMessage}"</p>
-                  </div>` : ''}
-                  <p style="font-size: 13px; color: #8C847E; line-height: 1.6;">
-                    ${recipientName} simply opens the link, creates a free account, and their access is unlocked automatically.
-                  </p>
-                  <p style="font-size: 12px; color: #A8A29E; margin-top: 32px;">
-                    Tell Me Your Story · <a href="https://tellmeyourstory.uk" style="color: #7C5C3B;">tellmeyourstory.uk</a>
-                  </p>
-                </div>
-              `,
+            await sendBuyerConfirmation({
+              resend,
+              to: buyerEmail,
+              recipientName,
+              giftMessage,
+              redemptionUrl,
+              schedule: scheduled ? { recipientEmail, deliverAt: deliverAtDate, sendingNow } : null,
             })
             console.log('Gift email sent to:', buyerEmail)
-            await addToResendContacts(buyerEmail)  // ← add this
+            await addToResendContacts(buyerEmail)
           } catch (emailErr) {
-            console.error('Gift email error:', emailErr.message)
+            console.error('Gift email error:', buyerEmail, emailErr.message)
+          }
+
+          // The chosen time passed while they were paying: send it now. If
+          // this fails, the delivery cron retries it on its next run.
+          if (sendingNow) {
+            try {
+              const result = await deliverDueGifts({
+                supabaseAdmin, resend, frontendUrl: FRONTEND_URL, token: giftRecord.token,
+              })
+              console.log('Immediate gift delivery:', JSON.stringify(result))
+            } catch (deliverErr) {
+              console.error('Immediate gift delivery error:', deliverErr.message)
+            }
           }
         }
       }
@@ -1499,6 +1514,29 @@ app.get('/cron/gift-progress', async (req, res) => {
   }
 })
 
+// ─── Scheduled gifts: email the recipient at the chosen time (cron) ──────────
+// Sends gifts whose deliver_at has passed and that haven't been delivered.
+// Overlap-safe and send-once: see server/giftDelivery.js.
+// Call every 10 minutes: GET /cron/gift-deliveries?key=CRON_SECRET   (add &dry=1 to preview)
+// Success: 200 {"due":0,"sent":0,"failed":0}. "failed" > 0 still returns 200
+// (those gifts are retried next run and shown on the admin purchases page);
+// a 500 means the run itself broke, e.g. the database couldn't be reached.
+app.get('/cron/gift-deliveries', async (req, res) => {
+  if (!process.env.CRON_SECRET || req.query.key !== process.env.CRON_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+  try {
+    const result = await deliverDueGifts({
+      supabaseAdmin, resend, frontendUrl: FRONTEND_URL, dryRun: req.query.dry === '1',
+    })
+    if (result.due) console.log('Gift deliveries:', JSON.stringify({ ...result, wouldSend: undefined }))
+    res.json(result)
+  } catch (err) {
+    console.error('Gift deliveries cron error:', err.message)
+    res.status(500).json({ error: err.message })
+  }
+})
+
 
 // ─── Dormant stories: re-engage, then clear out (cron) ───────────────────────
 // 71% of stories ever created have never had a single answer. Those rows cost
@@ -2688,9 +2726,16 @@ app.get('/gift-campaign/:key', (req, res) => {
 
 app.post('/create-gift-checkout', async (req, res) => {
   try {
-    const { productKey, buyerEmail, recipientEmail, recipientName, giftMessage, campaign } = req.body
+    const { productKey, buyerEmail, recipientName, giftMessage, campaign } = req.body
 
     if (!productKey || !GIFT_PRODUCTS[productKey]) return res.status(400).json({ error: 'Invalid product' })
+
+    // "Send the link to me" (default, as before) or "email it to them on a
+    // date I choose". Validated here in UK time; the browser's check is only
+    // for convenience. A request without deliveryMode behaves exactly as before.
+    const delivery = parseGiftDelivery(req.body)
+    if (!delivery.ok) return res.status(400).json({ error: delivery.error })
+    const recipientEmail = delivery.scheduled ? delivery.recipientEmail : (req.body.recipientEmail || '')
 
     const product         = GIFT_PRODUCTS[productKey]
     // Gift campaign or site sale, whichever is bigger. They never stack.
@@ -2715,7 +2760,7 @@ app.post('/create-gift-checkout', async (req, res) => {
         },
         quantity: 1,
       }],
-      success_url: `${FRONTEND_URL}/gift?success=true&session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${FRONTEND_URL}/gift?success=true${delivery.scheduled ? '&scheduled=1' : ''}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${FRONTEND_URL}/gift?cancelled=true`,
       metadata: {
         purchaseType:    'gift',
@@ -2729,6 +2774,11 @@ app.post('/create-gift-checkout', async (req, res) => {
         storyType:       product.storyType,
         discountPercent: String(discountPercent),
         campaign:        discountPercent ? String(campaign || 'site-sale') : '',
+        // Each value is well under Stripe's 500-character limit (the message
+        // is capped at 500 by parseGiftDelivery).
+        deliveryMode:     delivery.scheduled ? 'scheduled' : 'buyer',
+        deliverAt:        delivery.scheduled ? delivery.deliverAt.toISOString() : '',
+        buyerDisplayName: delivery.scheduled ? delivery.buyerDisplayName : '',
       },
     })
 

@@ -27,6 +27,8 @@
  *   Find yours in Supabase → Authentication → Users.
  */
 
+const { MAX_ATTEMPTS } = require('./giftDelivery')
+
 /** Which of our products this checkout was for. */
 function classifyProduct(session) {
   const m = session.metadata || {}
@@ -220,6 +222,52 @@ function mountPurchaseAdmin(app, { supabaseAdmin }) {
       res.status(500).json({ error: 'Could not load purchases' })
     }
   })
+
+  // Gift delivery status, for the Gifts table on the same admin page.
+  app.get('/admin/gifts', async (req, res) => {
+    const admin = await requireAdmin(req, res, supabaseAdmin)
+    if (!admin) return
+
+    try {
+      const { data: rows, error } = await supabaseAdmin
+        .from('gift_purchases')
+        .select('stripe_session_id, created_at, product_key, buyer_email, recipient_name, recipient_email, deliver_at, delivered_at, delivery_attempts, last_delivery_error, redeemed_at')
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .limit(100)
+      if (error) throw new Error(error.message)
+
+      res.json({
+        maxAttempts: MAX_ATTEMPTS,
+        gifts: (rows || []).map((g) => ({
+          session: g.stripe_session_id,
+          created_at: g.created_at,
+          product: g.product_key,
+          buyer: g.buyer_email,
+          recipient_name: g.recipient_name,
+          recipient_email: g.recipient_email,
+          deliver_at: g.deliver_at,
+          delivered_at: g.delivered_at,
+          attempts: g.delivery_attempts || 0,
+          last_error: g.last_delivery_error,
+          redeemed_at: g.redeemed_at,
+          status: giftStatus(g),
+        })),
+      })
+    } catch (err) {
+      console.error('[purchases] gifts error:', err.message)
+      res.status(500).json({ error: 'Could not load gifts' })
+    }
+  })
+}
+
+/** to_buyer | scheduled | retrying | failed | sent */
+function giftStatus(g) {
+  if (!g.deliver_at) return 'to_buyer'
+  if (g.delivered_at) return 'sent'
+  const attempts = g.delivery_attempts || 0
+  if (attempts >= MAX_ATTEMPTS) return 'failed'
+  if (attempts > 0) return 'retrying'
+  return 'scheduled'
 }
 
 module.exports = { recordPurchase, mountPurchaseAdmin }

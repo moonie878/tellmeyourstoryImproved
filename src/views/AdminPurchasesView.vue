@@ -128,6 +128,41 @@
         </section>
       </template>
 
+      <!-- Gifts: where each gift link went, and scheduled deliveries -->
+      <section v-if="!loading && !error" class="panel">
+        <h2 class="panel-title">Gifts</h2>
+        <p v-if="giftsError" class="state state-error">{{ giftsError }}</p>
+        <div v-else-if="gifts" class="scroller">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th class="nowrap">Bought</th>
+                <th>Buyer</th>
+                <th>For</th>
+                <th class="fill">Delivery</th>
+                <th class="nowrap">Redeemed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="g in gifts.gifts" :key="g.session">
+                <td class="nowrap muted">{{ g.created_at ? dateLabel(g.created_at) : '—' }}</td>
+                <td class="muted email">{{ g.buyer || '—' }}</td>
+                <td class="nowrap">
+                  {{ g.recipient_name || '—' }}
+                  <span v-if="g.recipient_email" class="muted email-inline"><br>{{ g.recipient_email }}</span>
+                </td>
+                <td class="fill">
+                  <span :class="['status', `status-${g.status}`]">{{ giftStatusLabel(g) }}</span>
+                  <span v-if="g.last_error && g.status !== 'sent'" class="muted gift-error"><br>{{ g.last_error }}</span>
+                </td>
+                <td class="nowrap muted">{{ g.redeemed_at ? dateLabel(g.redeemed_at) : '—' }}</td>
+              </tr>
+              <tr v-if="!gifts.gifts.length"><td colspan="5" class="muted">No gifts yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
     </div>
   </main>
 </template>
@@ -227,7 +262,54 @@ function toggleTests() {
   load()
 }
 
-onMounted(load)
+// ─── Gifts ───────────────────────────────────────────────────────────────────
+interface GiftRow {
+  session: string; created_at: string | null; product: string
+  buyer: string | null; recipient_name: string | null; recipient_email: string | null
+  deliver_at: string | null; delivered_at: string | null
+  attempts: number; last_error: string | null; redeemed_at: string | null
+  status: 'to_buyer' | 'scheduled' | 'retrying' | 'failed' | 'sent'
+}
+const gifts = ref<{ maxAttempts: number; gifts: GiftRow[] } | null>(null)
+const giftsError = ref('')
+
+/** "Mon 25 Dec, 07:00" in UK time. */
+const ukDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', {
+    timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit',
+  })
+
+function giftStatusLabel(g: GiftRow): string {
+  switch (g.status) {
+    case 'to_buyer':  return 'Link sent to buyer'
+    case 'sent':      return `Sent ${ukDateTime(g.delivered_at!)}`
+    case 'scheduled': return `Scheduled for ${ukDateTime(g.deliver_at!)}`
+    case 'retrying':  return `Retrying (${g.attempts} failed) · due ${ukDateTime(g.deliver_at!)}`
+    case 'failed':    return `Failed after ${g.attempts} attempts, not retrying`
+  }
+}
+
+async function loadGifts() {
+  giftsError.value = ''
+  try {
+    const { data: sessionData } = await supabase.auth.getSession()
+    const token = sessionData.session?.access_token
+    if (!token) return
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/admin/gifts`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) throw new Error(`Request failed (${res.status})`)
+    gifts.value = await res.json()
+  } catch (err) {
+    giftsError.value = err instanceof Error ? err.message : 'Could not load gifts.'
+  }
+}
+
+onMounted(() => {
+  load()
+  loadGifts()
+})
 </script>
 
 <style scoped>
@@ -301,6 +383,14 @@ onMounted(load)
    handles narrow screens instead. */
 .email { white-space: nowrap; min-width: 230px; }
 .discount { margin-left: 6px; font-size: 11px; }
+
+.email-inline { font-size: 12px; }
+.gift-error { font-size: 11.5px; word-break: break-word; }
+.status { display: inline-block; white-space: nowrap; padding: 2px 9px; border-radius: 100px; font-size: 12px; background: #F5F0E8; color: #5C534E; }
+.status-scheduled { background: #EEF2FF; color: #3730A3; }
+.status-sent      { background: #ECFDF5; color: #047857; }
+.status-retrying  { background: #FFFBEB; color: #B45309; }
+.status-failed    { background: #FEF2F2; color: #B91C1C; }
 
 .bar-col { width: 160px; min-width: 120px; vertical-align: middle !important; }
 .bar { display: block; height: 6px; border-radius: 100px; background: #C4A882; }
