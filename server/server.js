@@ -3,6 +3,7 @@ const Stripe = require('stripe')
 const cors = require('cors')
 const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
+const { mountToday } = require('./today')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
 const multer = require('multer')
@@ -154,7 +155,8 @@ app.use(cors({
     'https://www.tellmeyourstory.uk',
     'https://improvedtell.vercel.app',
   ],
-  methods: ['GET', 'POST', 'OPTIONS'],
+  // PATCH and DELETE are for the dashboard's task list (/admin/api/tasks).
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   credentials: true,
 }))
 
@@ -3491,6 +3493,10 @@ async function requireAdmin(req, res) {
 
   return user
 }
+
+// Phone dashboard (/admin/today). Its routes also accept DASHBOARD_USER_IDS,
+// which open nothing else: every other admin route checks ADMIN_USER_IDS only.
+mountToday(app, { supabaseAdmin, listAllUsers, testEmails: CRM_TEST_EMAILS })
 
 /**
  * Reads a whole table in pages. Supabase caps a single select at 1,000 rows.
