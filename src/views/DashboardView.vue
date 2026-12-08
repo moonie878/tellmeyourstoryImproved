@@ -525,6 +525,7 @@
 import { ref, onMounted, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '../lib/supabase'
+import { loadQuestionList, toSection } from '../lib/questionList'
 import { track } from '../lib/analytics'
 import { STORY_TYPES } from '../data/storyTypes'
 import StorytellerInviteModal from '../components/story/StorytellerInviteModal.vue'
@@ -722,20 +723,20 @@ const christmasPrintNote = computed(() => {
   return ''
 })
 
+/**
+ * The questions that go in this story's printed book, each joined to its
+ * answer: the story's own list (hidden ones left out, its own questions in),
+ * under the wording each was answered with. The page count, the price and
+ * the book sent to the printer all come from this, so they always agree.
+ */
+async function bookSectionsFor(story: any) {
+  const { visible } = await loadQuestionList(story.id)
+  return visible.map(toSection)
+}
+
 async function prepareInteriorForPricing(story: any) {
   try {
-    const { data: sections } = await supabase
-      .from('story_sections')
-      .select('*')
-      .eq('story_type', story.story_type)
-      .order('order_index')
-
-    const { data: answers } = await supabase
-      .from('story_answers')
-      .select('*')
-      .eq('project_id', story.id)
-
-    const mergedSections = (sections || []).map((s: any) => mergeSectionWithAnswer(s, answers))
+    const mergedSections = await bookSectionsFor(story)
 
     async function getAllImagesForExport() {
       return getProjectImagesForExport(story.id)
@@ -846,30 +847,6 @@ function formatStoryType(type: string) {
 
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString()
-}
-
-/**
- * Join a question to its answer for the book.
- *
- * Questions get rewritten over time, but an answer belongs to the wording it
- * was actually asked under — so every answer carries its own copy of the
- * question in story_answers.question_text. Where one exists it wins over the
- * current story_sections text, which means a printed book always shows the
- * question that was really put to the person, not a later rewrite of it.
- *
- * Answers saved before question_text existed have none, and fall back to the
- * live wording, exactly as before.
- */
-function mergeSectionWithAnswer(s: any, answers: any[] | null) {
-  const answer = answers?.find((a: any) => String(a.section_id) === String(s.id))
-  const asked  = (answer?.question_text || '').trim()
-
-  return {
-    ...s,
-    question:       asked || s.question,
-    answer:         answer?.answer || '',
-    is_highlighted: answer?.is_highlighted || false,
-  }
 }
 
 // ─── Access helpers ───────────────────────────────────────────────────────────
@@ -1045,18 +1022,7 @@ async function openPrintModal(story: any, sessionId: string) {
       actualPageCount = bindingModalPageCount.value!
       console.log('Reusing pre-generated interior PDF, page count:', actualPageCount)
     } else {
-      const { data: sections } = await supabase
-        .from('story_sections')
-        .select('*')
-        .eq('story_type', story.story_type)
-        .order('order_index')
-
-      const { data: answers } = await supabase
-        .from('story_answers')
-        .select('*')
-        .eq('project_id', story.id)
-
-      const mergedSections = (sections || []).map((s: any) => mergeSectionWithAnswer(s, answers))
+      const mergedSections = await bookSectionsFor(story)
 
       const result = await exportTrueBookAsBlob(
         story, mergedSections, getAllImagesForExport, loadImageAsBase64, story.cover_image_url || ''
@@ -1077,7 +1043,7 @@ console.log('Session metadata:', JSON.stringify(sessionData.metadata))
 // Only generate photo book if they purchased the bundle
 const includesPhotoBook = sessionData.metadata?.includesPhotoBook === 'true'
 const photoBookBlob = includesPhotoBook
-  ? await exportPhotoBookAsBlob(story.story_type, story.cover_image_url || '', getAllImagesForExport)
+  ? await exportPhotoBookAsBlob(story.id, story.cover_image_url || '', getAllImagesForExport)
   : null
 // Get exact cover dimensions from Lulu for this page count and binding —
 // ALWAYS call the real API, for every binding type. Hardcoding case wrap
@@ -1248,17 +1214,16 @@ async function deleteStory(id: string) {
 }
 
 async function getProgress(story: any) {
-  const { data: answers, error: answersError } = await supabase
-    .from('story_answers').select('*').eq('project_id', story.id)
-  if (answersError) { console.error('Answers error:', answersError.message); return 0 }
-
-  const { data: sections, error: sectionsError } = await supabase
-    .from('story_sections').select('*').eq('story_type', story.story_type)
-  if (sectionsError) { console.error('Sections error:', sectionsError.message); return 0 }
-
-  const total     = sections?.length || 0
-  const completed = answers?.filter(a => a.answer?.trim() !== '').length || 0
-  return total === 0 ? 0 : Math.round((completed / total) * 100)
+  try {
+    // Answered questions out of the story's own questions (hidden ones left out).
+    const { visible } = await loadQuestionList(story.id)
+    const total     = visible.length
+    const completed = visible.filter((q) => q.answered).length
+    return total === 0 ? 0 : Math.round((completed / total) * 100)
+  } catch (err) {
+    console.error('Progress error:', err)
+    return 0
+  }
 }
 
 async function loadUserAccess() {

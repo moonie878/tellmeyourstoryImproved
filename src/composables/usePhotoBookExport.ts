@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf'
-import { supabase } from '../lib/supabase'
+import { loadQuestionList } from '../lib/questionList'
 import type { StoryImage } from '../types/story'
 
 // A4 portrait dimensions in mm
@@ -31,19 +31,18 @@ export function usePhotoBookExport() {
     })
   }
 
-  async function getSectionOrder(storyType: string): Promise<Map<string, number>> {
-    const { data, error } = await supabase
-      .from('story_sections')
-      .select('id, order_index')
-      .eq('story_type', storyType)
-      .order('order_index', { ascending: true })
-
-    if (error || !data) return new Map()
-    return new Map(data.map((s: any) => [s.id, s.order_index]))
+  /** Position of each question in this story's list (its own questions included). */
+  async function getSectionOrder(projectId: string): Promise<Map<string, number>> {
+    try {
+      const { list } = await loadQuestionList(projectId)
+      return new Map(list.map((q, i) => [q.id, i]))
+    } catch {
+      return new Map()
+    }
   }
 
   async function exportPhotoBookAsBlob(
-    storyType: string,
+    projectId: string,
     coverImageUrl: string,
     getAllImagesForExport: () => Promise<StoryImage[]>
   ): Promise<Blob> {
@@ -55,7 +54,7 @@ const doc = new jsPDF({
 })
 
     const images       = await getAllImagesForExport()
-    const sectionOrder = await getSectionOrder(storyType)
+    const sectionOrder = await getSectionOrder(projectId)
 
     const sorted = [...images].sort((a, b) => {
       const aIdx = a.section_id ? (sectionOrder.get(a.section_id) ?? 9999) : 9999

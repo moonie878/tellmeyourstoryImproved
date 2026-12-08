@@ -477,11 +477,23 @@ async function downloadAllRecordings() {
     if (error) throw error
     if (!recs?.length) { zipError.value = 'No recordings found.'; return }
 
+    const sectionIds = recs.map((r: any) => r.section_id)
     const { data: sections } = await supabase
       .from('story_sections')
       .select('id, question, chapter, order_index')
-      .in('id', recs.map((r: any) => r.section_id))
+      .in('id', sectionIds)
     const sectionById = new Map((sections || []).map((s: any) => [s.id, s]))
+
+    // Recordings on the owner's own questions. Their sort_key sits on the same
+    // scale as order_index, so they file in where they appear in the story.
+    const missing = sectionIds.filter((id: string) => id && !sectionById.has(id))
+    if (missing.length) {
+      const { data: custom } = await supabase
+        .from('project_custom_questions')
+        .select('id, question, chapter, sort_key')
+        .in('id', missing)
+      for (const c of custom || []) sectionById.set(c.id, { ...c, order_index: c.sort_key })
+    }
     const titleById = new Map(userProjects.value.map((p) => [p.id, p.title || 'Untitled story']))
 
     // Loaded only when needed, so it doesn't slow down the rest of the site

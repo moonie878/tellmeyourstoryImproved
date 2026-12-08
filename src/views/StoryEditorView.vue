@@ -364,6 +364,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { supabase } from '../lib/supabase'
+import { loadQuestionList, toSection } from '../lib/questionList'
 import { useRoute, useRouter } from 'vue-router'
 import { track } from '../lib/analytics'
 import { usePhotoBookExport } from '../composables/usePhotoBookExport'
@@ -432,20 +433,21 @@ const project             = ref<StoryProject | null>(null)
 const pdfSettings         = ref<PdfSettings>(getDefaultPdfSettings())
 
 // ── Question wording ───────────────────────────────────────────────────────────
-// Questions get rewritten over time, but an answer belongs to the wording it
-// was actually asked under. Every answer therefore carries its own copy of the
-// question in story_answers.question_text, and these two maps keep both
-// versions to hand, keyed by section id:
+// The story's questions come from loadQuestionList (src/lib/questionList.ts,
+// rules in server/shared/questionList.mjs): its standard questions minus the
+// hidden ones, with its rewording and its own questions, in its order.
 //
-//   liveQuestion  — what story_sections says today
-//   askedQuestion — what this project's saved answer was asked (absent if the
-//                   question has never been answered here)
+// An answer belongs to the wording it was actually asked under, so every
+// answer carries its own copy in story_answers.question_text, and
+// section.question is already that wording for answered questions. The
+// editor, the PDF, the true book, the Word doc and the video all print the
+// question that was really put to them, not a later rewrite.
 //
-// section.question is then set to the asked wording wherever one exists, so the
-// editor, the PDF, the true book, the Word doc, the video and every preview
-// print the question that was really put to them — not a later rewrite.
-const liveQuestion        = ref<Record<string, string>>({})
+// askedQuestion — the wording each ANSWERED question was answered under.
 const askedQuestion       = ref<Record<string, string>>({})
+// Answered questions the owner has since hidden. Not in `sections`, but the
+// free limit still counts them, so hiding an answer can't free up a slot.
+const hiddenAnsweredCount = ref(0)
 
 // ── Access state ───────────────────────────────────────────────────────────────
 const isPaidUser              = ref(false)
@@ -572,7 +574,8 @@ const answeredSectionsWithContent = computed(() =>
 
 // Should block navigation to the next unanswered question?
 const isAtFreeLimit = computed(() =>
-  isFreeUser.value && answeredSectionsWithContent.value.length >= FREE_QUESTION_LIMIT
+  isFreeUser.value &&
+  answeredSectionsWithContent.value.length + hiddenAnsweredCount.value >= FREE_QUESTION_LIMIT
 )
 
 const chapterTree = computed<StoryChapterGroup[]>(() => {
@@ -716,7 +719,7 @@ async function exportPhotoBookHandler() {
 
   try {
     const blob = await exportPhotoBookAsBlob(
-      project.value.story_type,
+      project.value.id,
       project.value.cover_image_url || '',
       getAllImagesForExport
     )
@@ -822,54 +825,25 @@ async function loadSections() {
   if (projectData.pdf_settings) {
     pdfSettings.value = { ...pdfSettings.value, ...projectData.pdf_settings }
   }
-
-  const { data: sectionData } = await supabase
-    .from('story_sections').select('*')
-    .eq('story_type', projectData.story_type)
-    .order('order_index', { ascending: true })
-
-  if (sectionData) {
-    const live: Record<string, string> = {}
-    for (const s of sectionData) live[s.id] = s.question
-    liveQuestion.value = live
-
-    sections.value = sectionData.map((s) => ({
-      id: s.id, chapter: s.chapter, question: s.question, answer: '', is_highlighted: false,
-    }))
-  }
 }
 
 async function loadAnswers() {
-  const { data, error } = await supabase
-    .from('story_answers').select('*').eq('project_id', projectId)
+  let loaded: Awaited<ReturnType<typeof loadQuestionList>> | null = null
+  try {
+    loaded = await loadQuestionList(projectId)
+  } catch (err) {
+    console.error('Could not load questions:', err)
+  }
 
-  if (!error && data) {
-    // Set flag BEFORE updating sections so watcher doesn't fire during load
-    isInitialLoad.value = false  // ← move to here
+  // Set flag BEFORE updating sections so watcher doesn't fire during load
+  isInitialLoad.value = false
 
+  if (loaded) {
     const asked: Record<string, string> = {}
-
-    sections.value = sections.value.map((section) => {
-      const saved = data
-        .filter((a) => a.section_id === section.id)
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
-
-      // Where the answer carries its own question, that is the one that was
-      // asked — it wins over whatever story_sections says now.
-      const snapshot = (saved?.question_text || '').trim()
-      if (snapshot) asked[section.id] = snapshot
-
-      return {
-        ...section,
-        question: snapshot || liveQuestion.value[section.id] || section.question,
-        answer: saved?.answer || '',
-        is_highlighted: saved?.is_highlighted || false,
-      }
-    })
-
+    for (const q of loaded.visible) if (q.answered) asked[q.id] = q.question
     askedQuestion.value = asked
-  } else {
-    isInitialLoad.value = false  // ← also set if no data
+    hiddenAnsweredCount.value = loaded.list.filter((q) => q.hidden && q.answered).length
+    sections.value = loaded.visible.map(toSection)
   }
 
   initializeOpenChapters()
@@ -1019,8 +993,7 @@ async function performSave(section: StorySection) {
   saveError.value = ''
   // The question goes in alongside the answer. If this answer already has one
   // it is kept — they answered that wording, not whatever it says today.
-  const questionText =
-    askedQuestion.value[section.id] || liveQuestion.value[section.id] || section.question
+  const questionText = askedQuestion.value[section.id] || section.question
 
   const { error } = await supabase.from('story_answers').upsert(
     [{
@@ -1033,7 +1006,8 @@ async function performSave(section: StorySection) {
     { onConflict: 'project_id,section_id' }
   )
   if (error) { saveStatus.value = ''; saveError.value = 'Could not save your answer. Please try again.'; isSavingAnswer.value = false; return }
-  if (questionText) askedQuestion.value[section.id] = questionText
+  // Once it has an answer, the wording is fixed.
+  if (questionText && section.answer?.trim()) askedQuestion.value[section.id] = questionText
   saveError.value = ''
   lastSavedAt.value = new Date()
   saveStatus.value = 'Saved'

@@ -10,6 +10,9 @@ const { Resend } = require('resend')
 const { storeRecording } = require('./audio')
 const { parseGiftDelivery } = require('./giftSchedule')
 const { redeemUrl, sendBuyerConfirmation, deliverDueGifts } = require('./giftDelivery')
+// A story's question list: standard questions with its own hidden, reworded,
+// added and "send next" choices applied. One definition, shared with the site.
+const { loadQuestionList, questionTextById } = require('./questionData')
 require('dotenv').config()
 
 const app = express()
@@ -793,13 +796,10 @@ app.get('/cron/nurture-gate-email', async (req, res) => {
       // Their longest answer makes the best preview
       const best = answered.reduce((a, b) => (b.answer.length > a.answer.length ? b : a))
       // Quote it under the question it was asked, not a later rewrite.
-      const { data: section } = (best.question_text || '').trim()
-        ? { data: { question: best.question_text.trim() } }
-        : await supabaseAdmin
-            .from('story_sections')
-            .select('question')
-            .eq('id', best.section_id)
-            .maybeSingle()
+      // (No saved wording: look it up, the owner's own questions included.)
+      const section = {
+        question: (best.question_text || '').trim() || await questionTextById(supabaseAdmin, best.section_id),
+      }
 
       const firstName =
         user.user_metadata?.full_name?.split(' ')[0] || user.user_metadata?.name?.split(' ')[0] || ''
@@ -1043,13 +1043,9 @@ app.get('/cron/activation-email', async (req, res) => {
       const project = projects?.[0] || null
       let question = 'What did your childhood home smell like?'
       if (project) {
-        const { data: sections } = await supabaseAdmin
-          .from('story_sections')
-          .select('question, order_index')
-          .eq('story_type', project.story_type)
-          .order('order_index', { ascending: true })
-          .limit(1)
-        if (sections?.[0]?.question) question = sections[0].question
+        // The story's next question: its first, or the one they chose to send next.
+        const story = await loadQuestionList(supabaseAdmin, project.id)
+        if (story?.next?.question) question = story.next.question
       }
 
       const firstName =
@@ -1453,14 +1449,7 @@ app.get('/cron/gift-progress', async (req, res) => {
         answerExcerpt = excerpt(best.answer)
         // Quote it under the question it was asked, not a later rewrite.
         question = (best.question_text || '').trim()
-        if (!question) {
-          const { data: section } = await supabaseAdmin
-            .from('story_sections')
-            .select('question')
-            .eq('id', best.section_id)
-            .maybeSingle()
-          question = section?.question || ''
-        }
+        if (!question) question = await questionTextById(supabaseAdmin, best.section_id)
       }
 
       report.push({
@@ -1765,16 +1754,11 @@ app.get('/cron/dormant-stories', async (req, res) => {
       if (user.user_metadata?.email_opt_in === false) { skip('opted out'); continue }
       if (await isUnsubscribed(user.email)) { skip('unsubscribed'); continue }
 
-      // First question for this story type — something concrete to answer.
-      const type = project.story_type || 'life'
-      if (!questionCache[type]) {
-        const { data: sections } = await supabaseAdmin
-          .from('story_sections')
-          .select('question')
-          .eq('story_type', type)
-          .order('order_index', { ascending: true })
-          .limit(1)
-        questionCache[type] = sections?.[0]?.question || 'What did your childhood home smell like?'
+      // This story's next question (its first, unless they've customised it)
+      // — something concrete to answer.
+      if (!questionCache[project.id]) {
+        const story = await loadQuestionList(supabaseAdmin, project.id)
+        questionCache[project.id] = story?.next?.question || 'What did your childhood home smell like?'
       }
 
       const firstName = user.user_metadata?.full_name?.split(' ')[0]
@@ -1782,7 +1766,7 @@ app.get('/cron/dormant-stories', async (req, res) => {
       const details = {
         firstName,
         storyTitle: project.title,
-        question: questionCache[type],
+        question: questionCache[project.id],
         storyUrl: `${SITE_URL}/story/${project.id}`,
         email: user.email,
         daysLeft: Math.max(1, Math.round(DORMANT_DELETE_DAYS - ageDays)),
@@ -1860,32 +1844,30 @@ async function ownerHasPaidAccess(userId, storyType) {
 }
 
 async function storytellerContext(link) {
-  const [{ data: project }, { data: answers }] = await Promise.all([
-    supabaseAdmin.from('story_projects').select('id, user_id, title, story_type').eq('id', link.project_id).maybeSingle(),
-    supabaseAdmin.from('story_answers').select('section_id, answer, question_text').eq('project_id', link.project_id),
-  ])
+  // The story's own question list (shared/questionList.mjs): the standard
+  // questions for its type, minus hidden, with its rewording, plus its own
+  // questions, in its order. Each question's `question` is already the right
+  // wording: the one it was answered under if answered, else the current one.
+  const story = await loadQuestionList(supabaseAdmin, link.project_id)
+  const project = story?.project || null
 
-  // Questions belong to the story TYPE (all "mum" stories share one set), not to a project
-  const { data: sections } = project
-    ? await supabaseAdmin
-        .from('story_sections')
-        .select('id, chapter, question, order_index')
-        .eq('story_type', project.story_type)
-        .order('order_index', { ascending: true })
-    : { data: [] }
+  // Every non-empty answer counts towards the free limit, hidden questions
+  // included, so hiding an answered question can't free up a slot.
   const answerBySection = {}
-  // The wording each answer was actually asked under. Questions get rewritten;
-  // an answer belongs to the question that was put to them at the time, so each
-  // answer carries its own copy in story_answers.question_text. Where one
-  // exists it wins over the current story_sections text.
-  const askedBySection = {}
-  for (const a of answers || []) {
+  for (const a of story?.answers || []) {
     if (a.answer && a.answer.trim()) answerBySection[a.section_id] = a.answer
-    if (a.question_text && a.question_text.trim()) askedBySection[a.section_id] = a.question_text.trim()
   }
   const answeredCount = Object.keys(answerBySection).length
   const paid = project ? await ownerHasPaidAccess(project.user_id, project.story_type) : false
-  return { project, sections: sections || [], answerBySection, askedBySection, answeredCount, paid }
+  return {
+    project,
+    sections: story?.visible || [],      // what can be asked, in order
+    answerBySection,
+    answeredCount,
+    paid,
+    next: story?.next || null,           // what the weekly email sends
+    pinnedNext: story?.pinnedNext || null,
+  }
 }
 
 function storytellerLimitReached(ctx, sectionId) {
@@ -1905,7 +1887,7 @@ async function notifyOwnerOfAnswer(link, ctx, sectionId, answer) {
     if (!owner?.email) return
 
     const section = ctx.sections.find((s) => s.id === sectionId)
-    const askedQuestion = ctx.askedBySection[sectionId] || section?.question || ''
+    const askedQuestion = section?.question || ''
     const who = escapeHtml(link.storyteller_name)
     await resend.emails.send({
       from: 'Tell Me Your Story <mark-griffiths@tellmeyourstory.uk>',
@@ -1951,10 +1933,13 @@ app.get('/storyteller/:token', async (req, res) => {
       questions: ctx.sections.map((s) => ({
         id: s.id,
         chapter: s.chapter,
-        // Already answered? Show the wording they answered, not a later rewrite.
-        question: ctx.askedBySection[s.id] || s.question,
+        // Already answered? The wording they answered, not a later rewrite.
+        question: s.question,
         answer: ctx.answerBySection[s.id] || '',
       })),
+      // Set only when the owner chose "send this one next": the page opens on
+      // it. Otherwise null and the page resumes where they left off, as before.
+      nextQuestionId: ctx.pinnedNext?.id || null,
     })
   } catch (err) {
     console.error('Storyteller load error:', err.message)
@@ -2020,15 +2005,14 @@ app.post('/storyteller/:token/answer', async (req, res) => {
     if (!section) return res.status(400).json({ error: 'Unknown question' })
     if (storytellerLimitReached(ctx, sectionId)) return res.status(402).json({ error: 'limit', limitReached: true })
 
-    // Store the question with the answer. An existing one is kept — they
-    // answered that wording, whatever story_sections says now.
-    const questionText = ctx.askedBySection[sectionId] || section.question || null
+    // Store the question with the answer. section.question is already the
+    // wording an existing answer was given under, if there is one.
+    const questionText = section.question || null
 
     const { error } = await supabaseAdmin
       .from('story_answers')
       .upsert({ project_id: link.project_id, section_id: sectionId, answer: text, question_text: questionText, updated_at: new Date().toISOString() }, { onConflict: 'project_id,section_id' })
     if (error) throw error
-    if (questionText) ctx.askedBySection[sectionId] = questionText
 
     const wasNew = !ctx.answerBySection[sectionId]
     const answeredCount = ctx.answeredCount + (wasNew ? 1 : 0)
@@ -2125,8 +2109,9 @@ function storytellerPromptEmail(link, ctx, section, isInvite) {
   }
 }
 
+/** The owner's "send next" choice if still open, else the first unanswered question. */
 function nextUnanswered(ctx) {
-  return ctx.sections.find((s) => !ctx.answerBySection[s.id]) || null
+  return ctx.next
 }
 
 // Owner sends the invite email now (from the dashboard)
@@ -2171,9 +2156,16 @@ app.post('/storyteller-links/:id/invite', async (req, res) => {
 })
 
 // Weekly question emails. Call daily: GET /cron/storyteller-prompts?key=CRON_SECRET (&dry=1 to preview)
+// &link=<storyteller_links.id> limits the run to that one invite (for testing,
+// or re-sending one by hand). It only narrows the run: the day, paused and
+// once-a-week checks still apply.
 app.get('/cron/storyteller-prompts', async (req, res) => {
   if (req.query.key !== process.env.CRON_SECRET) return res.status(401).json({ error: 'Unauthorized' })
   const dryRun = req.query.dry === '1'
+  const onlyLink = typeof req.query.link === 'string' ? req.query.link : null
+  if (onlyLink && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(onlyLink)) {
+    return res.status(400).json({ error: 'link must be a storyteller link id' })
+  }
   const report = []
 
   try {
@@ -2182,12 +2174,14 @@ app.get('/cron/storyteller-prompts', async (req, res) => {
       new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Europe/London' }).format(new Date()),
     )
 
-    const { data: links, error } = await supabaseAdmin
+    let linksQuery = supabaseAdmin
       .from('storyteller_links')
       .select('*')
       .eq('prompt_day', ukDay)
       .eq('paused', false)
       .not('storyteller_email', 'is', null)
+    if (onlyLink) linksQuery = linksQuery.eq('id', onlyLink)
+    const { data: links, error } = await linksQuery
     if (error) throw error
 
     let sent = 0
@@ -3211,24 +3205,14 @@ app.get('/listen/:id', async (req, res) => {
 
     if (!rec) return res.status(404).json({ error: 'Recording not found' })
 
-    const [projectResult, sectionResult, answerResult] = await Promise.all([
-      rec.project_id
-        ? supabaseAdmin.from('story_projects').select('title').eq('id', rec.project_id).maybeSingle()
-        : Promise.resolve({ data: null }),
-      rec.section_id
-        ? supabaseAdmin.from('story_sections').select('question').eq('id', rec.section_id).maybeSingle()
-        : Promise.resolve({ data: null }),
-      // The printed QR code sits under the question as it was printed, so the
-      // page has to show that wording rather than a later rewrite.
-      rec.project_id && rec.section_id
-        ? supabaseAdmin
-            .from('story_answers')
-            .select('question_text')
-            .eq('project_id', rec.project_id)
-            .eq('section_id', rec.section_id)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-    ])
+    // The story's question list (hidden questions included: a QR code may
+    // already be printed). Each question's wording is the one it was answered
+    // under, so the page matches the printed book, not a later rewrite.
+    const story = rec.project_id ? await loadQuestionList(supabaseAdmin, rec.project_id) : null
+    const list = story?.list || []
+    const position = new Map(list.map((q, i) => [q.id, i]))
+    const item = rec.section_id ? list.find((q) => q.id === String(rec.section_id)) : null
+    const question = item?.question || (await questionTextById(supabaseAdmin, rec.section_id))
 
     // The other recordings in this story that are set to show a QR code,
     // in the order their questions appear in the book.
@@ -3240,21 +3224,10 @@ app.get('/listen/:id', async (req, res) => {
         .eq('project_id', rec.project_id)
 
       const visible = (siblings || []).filter((r) => r.show_qr !== false)
-
-      if (visible.length > 1) {
-        const sectionIds = visible.map((r) => r.section_id).filter(Boolean)
-        const { data: sections } = sectionIds.length
-          ? await supabaseAdmin.from('story_sections').select('id, order_index').in('id', sectionIds)
-          : { data: [] }
-
-        const orderById = new Map((sections || []).map((s) => [s.id, s.order_index ?? 0]))
-        playlist = visible
-          .map((r) => ({ id: r.id, order: orderById.get(r.section_id) ?? Number.MAX_SAFE_INTEGER }))
-          .sort((a, b) => a.order - b.order)
-          .map((r) => r.id)
-      } else {
-        playlist = visible.map((r) => r.id)
-      }
+      playlist = visible
+        .map((r) => ({ id: r.id, order: position.get(String(r.section_id)) ?? Number.MAX_SAFE_INTEGER }))
+        .sort((a, b) => a.order - b.order)
+        .map((r) => r.id)
     }
 
     res.json({
@@ -3264,8 +3237,8 @@ app.get('/listen/:id', async (req, res) => {
         transcript: rec.transcript,
         duration_seconds: rec.duration_seconds,
       },
-      storyTitle: projectResult.data?.title || '',
-      question: (answerResult.data?.question_text || '').trim() || sectionResult.data?.question || '',
+      storyTitle: story?.project?.title || '',
+      question,
       playlist,
     })
   } catch (err) {
@@ -3326,47 +3299,19 @@ app.get('/share/:token', async (req, res) => {
       return res.status(404).json({ error: 'This link has expired' })
     }
 
-    const { data: project } = await supabaseAdmin
-      .from('story_projects')
-      .select('title, story_type')
-      .eq('id', share.project_id)
-      .maybeSingle()
+    // What the book contains: the story's answered questions, hidden ones
+    // left out, its own questions included, each under the wording it was
+    // answered with (shared/questionList.mjs).
+    const story = await loadQuestionList(supabaseAdmin, share.project_id)
+    if (!story) return res.status(404).json({ error: 'Story not found' })
+    const project = story.project
 
-    if (!project) return res.status(404).json({ error: 'Story not found' })
-
-    const { data: answerRows } = await supabaseAdmin
-      .from('story_answers')
-      .select('section_id, answer, question_text')
-      .eq('project_id', share.project_id)
-      .not('answer', 'is', null)
-      .neq('answer', '')
-
-    const answers = answerRows || []
-
-    let sections = []
-    if (answers.length) {
-      const sectionIds = answers.map((a) => a.section_id).filter(Boolean)
-
-      const { data: sectionRows } = await supabaseAdmin
-        .from('story_sections')
-        .select('id, chapter, question, order_index')
-        .in('id', sectionIds)
-        .order('order_index', { ascending: true })
-
-      sections = (sectionRows || [])
-        .map((s) => {
-          const a = answers.find((ans) => String(ans.section_id) === String(s.id))
-          return {
-            id: s.id,
-            chapter: s.chapter,
-            // The question as it was asked, falling back to the current wording
-            // for answers saved before question_text existed.
-            question: (a?.question_text || '').trim() || s.question,
-            answer: a?.answer || '',
-          }
-        })
-        .filter((s) => s.answer.trim())
-    }
+    const sections = story.book.map((q) => ({
+      id: q.id,
+      chapter: q.chapter,
+      question: q.question,
+      answer: q.answer,
+    }))
 
     const { data: commentRows } = await supabaseAdmin
       .from('story_comments')

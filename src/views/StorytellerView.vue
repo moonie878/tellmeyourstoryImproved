@@ -156,6 +156,8 @@ interface StorytellerData {
   answeredCount: number
   limitReached: boolean
   questions: Question[]
+  /** The question the family chose to send next, if any (still unanswered). */
+  nextQuestionId?: string | null
 }
 
 const route = useRoute()
@@ -243,9 +245,12 @@ async function load() {
     data.value = await r.json()
     limitReached.value = data.value.limitReached
 
-    // Opened from an email for a particular question?
-    const q = typeof route.query.q === 'string' ? route.query.q : null
-    if (q && data.value.questions.some((x) => x.id === q)) {
+    // Opened from an email for a particular question? Otherwise the question
+    // the family chose to send next, if they did; otherwise resume as before.
+    const fromEmail = typeof route.query.q === 'string' ? route.query.q : null
+    const chosenNext = data.value.nextQuestionId || null
+    const q = [fromEmail, chosenNext].find((id) => id && data.value.questions.some((x) => x.id === id)) || null
+    if (q) {
       currentId.value = q
       answer.value = data.value.questions.find((x) => x.id === q)?.answer || ''
     } else {
