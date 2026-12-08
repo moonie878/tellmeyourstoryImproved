@@ -540,8 +540,10 @@ const CAMPAIGN_LABELS: Record<string, string> = {
 }
 // Set while a site-wide sale (SITE_SALE in server.js) is running, e.g. "Black Friday".
 const saleLabel = ref('')
+// With no campaign link, the only discount that can apply is the public
+// Christmas campaign (publicFrom in GIFT_CAMPAIGNS, server.js).
 const campaignLabel = computed(
-  () => saleLabel.value || (campaignKey && CAMPAIGN_LABELS[campaignKey]) || 'seasonal',
+  () => saleLabel.value || (campaignKey && CAMPAIGN_LABELS[campaignKey]) || 'Christmas',
 )
 
 // The print deadline only belongs on the banner during the Christmas season and

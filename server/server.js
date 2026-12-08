@@ -2698,8 +2698,12 @@ app.post('/verify-tribute-payment', async (req, res) => {
 // discount percentage and the server trusted it, so anyone could edit the
 // request and buy a gift for a few pence.)
 // A campaign only applies between its start and end dates — update each year.
+// publicFrom: from this date the campaign applies to EVERY gift checkout, with
+// or without the ?campaign= link, because the site banner advertises it to
+// everyone from then (DISCOUNT_START in src/lib/christmas.ts). Before it, the
+// discount is only for people who arrive on the campaign link.
 const GIFT_CAMPAIGNS = {
-  'christmas':   { percent: 20, start: '2026-09-01', end: '2026-12-31' },
+  'christmas':   { percent: 20, start: '2026-09-01', end: '2026-12-31', publicFrom: '2026-11-25' },
   'mothers-day': { percent: 25, start: '2027-02-01', end: '2027-03-31' },
   'fathers-day': { percent: 25, start: '2027-05-15', end: '2027-06-30' },
 }
@@ -2713,9 +2717,24 @@ function activeCampaignPercent(key) {
   return now >= start && now <= end ? c.percent : 0
 }
 
+/**
+ * The gift discount checkout charges, and the campaign it's recorded under:
+ * the link's campaign, any campaign that is currently public, or the site
+ * sale, whichever is biggest. They never stack.
+ */
+function giftDiscount(key) {
+  let best = { percent: siteSalePercent(), campaign: 'site-sale' }
+  const isPublic = (k) => GIFT_CAMPAIGNS[k].publicFrom && new Date() >= new Date(`${GIFT_CAMPAIGNS[k].publicFrom}T00:00:00Z`)
+  for (const k of [key, ...Object.keys(GIFT_CAMPAIGNS).filter(isPublic)]) {
+    const percent = activeCampaignPercent(k)
+    if (percent > best.percent) best = { percent, campaign: String(k) }
+  }
+  return best
+}
+
 // The gift page asks this to display the discount; it can't set it.
 app.get('/gift-campaign/:key', (req, res) => {
-  res.json({ percent: Math.max(activeCampaignPercent(req.params.key), siteSalePercent()) })
+  res.json({ percent: giftDiscount(req.params.key).percent })
 })
 
 app.post('/create-gift-checkout', async (req, res) => {
@@ -2732,8 +2751,8 @@ app.post('/create-gift-checkout', async (req, res) => {
     const recipientEmail = delivery.scheduled ? delivery.recipientEmail : (req.body.recipientEmail || '')
 
     const product         = GIFT_PRODUCTS[productKey]
-    // Gift campaign or site sale, whichever is bigger. They never stack.
-    const discountPercent = Math.max(activeCampaignPercent(campaign), siteSalePercent())
+    // Gift campaign, public campaign or site sale, whichever is bigger. They never stack.
+    const { percent: discountPercent, campaign: discountCampaign } = giftDiscount(campaign)
     const unitAmount      = discountPercent
       ? Math.round(product.amount * (1 - discountPercent / 100))
       : product.amount
@@ -2767,7 +2786,7 @@ app.post('/create-gift-checkout', async (req, res) => {
         variant:         product.variant,
         storyType:       product.storyType,
         discountPercent: String(discountPercent),
-        campaign:        discountPercent ? String(campaign || 'site-sale') : '',
+        campaign:        discountPercent ? discountCampaign : '',
         // Each value is well under Stripe's 500-character limit (the message
         // is capped at 500 by parseGiftDelivery).
         deliveryMode:     delivery.scheduled ? 'scheduled' : 'buyer',
