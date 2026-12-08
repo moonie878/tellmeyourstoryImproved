@@ -77,6 +77,7 @@ const GROUPS: Group[] = [
   {
     title: 'Side by side',
     links: [
+      { to: '/tell-me-your-story-vs-yourstory', label: 'Tell Me Your Story vs YourStory' },
       { to: '/storykeeper-vs-storyworth',     label: 'StoryKeeper vs Storyworth' },
       { to: '/storyworth-vs-remento',         label: 'Storyworth vs Remento' },
       { to: '/memory-book-vs-memory-box',     label: 'Memory book vs memory box' },

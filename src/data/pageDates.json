@@ -5,11 +5,15 @@
   },
   "/account": {
     "published": "2026-06-01",
-    "modified": "2026-10-23"
+    "modified": "2026-12-08"
   },
   "/admin/crm": {
     "published": "2026-11-11",
-    "modified": "2026-11-25"
+    "modified": "2026-12-01"
+  },
+  "/admin/outreach": {
+    "published": "2026-12-01",
+    "modified": "2026-12-01"
   },
   "/anniversary-gift-ideas": {
     "published": "2026-06-08",
@@ -21,7 +25,7 @@
   },
   "/best-memory-book-apps-uk": {
     "published": "2026-09-18",
-    "modified": "2026-10-21"
+    "modified": "2026-12-01"
   },
   "/blog/celebration-of-life-video": {
     "published": "2026-05-08",
@@ -73,7 +77,7 @@
   },
   "/dashboard": {
     "published": "2026-04-08",
-    "modified": "2026-11-10"
+    "modified": "2026-12-08"
   },
   "/dementia-life-story-book": {
     "published": "2026-06-08",
@@ -109,7 +113,7 @@
   },
   "/gift": {
     "published": "2026-05-28",
-    "modified": "2026-11-25"
+    "modified": "2026-12-08"
   },
   "/gifts-for-parents-who-have-everything": {
     "published": "2026-06-08",
@@ -205,7 +209,7 @@
   },
   "/privacy": {
     "published": "2026-04-08",
-    "modified": "2026-10-06"
+    "modified": "2026-12-08"
   },
   "/questions-about-childhood": {
     "published": "2026-06-11",
@@ -237,7 +241,7 @@
   },
   "/questions-to-ask-your-grandparents": {
     "published": "2026-05-05",
-    "modified": "2026-10-21"
+    "modified": "2026-12-01"
   },
   "/questions-to-ask-your-mum": {
     "published": "2026-06-11",
@@ -245,7 +249,7 @@
   },
   "/register": {
     "published": "2026-04-08",
-    "modified": "2026-11-12"
+    "modified": "2026-12-03"
   },
   "/remento-review": {
     "published": "2026-06-09",
@@ -286,6 +290,10 @@
   "/tell-me-your-story-journal-alternative": {
     "published": "2026-09-18",
     "modified": "2026-10-21"
+  },
+  "/tell-me-your-story-vs-yourstory": {
+    "published": "2026-12-08",
+    "modified": "2026-12-08"
   },
   "/terms": {
     "published": "2026-04-08",

@@ -61,6 +61,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/storyworth-vs-remento', name: 'storyworth-vs-remento', component: () => import('../views/StoryworthVsRementoView.vue') },
   { path: '/remento-review', name: 'remento-review', component: () => import('../views/RementoReviewView.vue') },
   { path: '/storykeeper-review', name: 'storykeeper-review', component: () => import('../views/StorykeeperReviewView.vue') },
+  { path: '/tell-me-your-story-vs-yourstory', name: 'tell-me-your-story-vs-yourstory', component: () => import('../views/TellMeYourStoryVsYourStoryView.vue') },
   { path: '/storykeeper-vs-storyworth', name: 'storykeeper-vs-storyworth', component: () => import('../views/StorykeeperVsStoryworthView.vue') },
   { path: '/best-memory-book-apps-uk', name: 'best-memory-book-apps-uk', component: () => import('../views/BestMemoryBookAppsView.vue') },
   { path: '/memory-book-vs-memory-box', name: 'memory-book-vs-memory-box', component: () => import('../views/MemoryBookVsMemoryBoxView.vue') },

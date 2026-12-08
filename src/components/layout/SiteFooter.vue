@@ -122,6 +122,7 @@ const columns = [
     links: [
       { to: '/best-memory-book-apps-uk', label: 'Best memory book apps (UK)' },
       { to: '/storyworth-alternative', label: 'Storyworth alternative' },
+      { to: '/tell-me-your-story-vs-yourstory', label: 'Tell Me Your Story vs YourStory' },
       { to: '/storykeeper-vs-storyworth', label: 'StoryKeeper vs Storyworth' },
       { to: '/remento-review', label: 'Remento review' },
       { to: '/storyworth-vs-remento', label: 'Storyworth vs Remento' },
