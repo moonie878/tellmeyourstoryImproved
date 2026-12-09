@@ -13,7 +13,9 @@
 --
 -- Load: answers are tested with octet_length(answer) > 0, which reads the
 -- stored length without loading the text. (An answer of only spaces counts.)
--- Joins compare columns directly (no casts) so the indexes in 05 are used; if
+-- Joins compare columns directly so the indexes in 05 are used. The one cast
+-- is voice_recordings.section_id (uuid) to text, to match story_answers.section_id
+-- (text); the (project_id, section_id) index is still used for project_id. If
 -- a column type differs from what this expects, creating the function fails
 -- with an error instead of running slowly.
 -- statement_timeout below is applied by PostgREST to each call (PostgREST 12+,
@@ -119,7 +121,7 @@ fast as (
         'week', count(*),
         'voice', count(*) filter (where exists (
           select 1 from public.voice_recordings v
-          where v.project_id = a.project_id and v.section_id = a.section_id))
+          where v.project_id = a.project_id and v.section_id::text = a.section_id))
       )
       from public.story_answers a
       join public.story_projects sp on sp.id = a.project_id

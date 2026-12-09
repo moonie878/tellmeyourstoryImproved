@@ -24,7 +24,7 @@ as $$
          count(*) filter (where octet_length(a.answer) > 0) as answered,
          count(*) filter (where octet_length(a.answer) > 0 and exists (
            select 1 from public.voice_recordings v
-           where v.project_id = a.project_id and v.section_id = a.section_id)) as voiced,
+           where v.project_id = a.project_id and v.section_id::text = a.section_id)) as voiced,
          max(a.updated_at) filter (where octet_length(a.answer) > 0) as last_answer_at
   from public.story_answers a
   where p_project_ids is null or a.project_id = any(p_project_ids)

@@ -14,7 +14,7 @@ security definer
 set search_path = ''
 set statement_timeout = '5s'
 as $$
-  select distinct on (a.project_id) a.project_id, a.section_id::text, a.question_text, a.answer
+  select distinct on (a.project_id) a.project_id, a.section_id, a.question_text, a.answer
   from public.story_answers a
   where a.project_id = any(p_project_ids) and octet_length(a.answer) > 0
   order by a.project_id, octet_length(a.answer) desc
