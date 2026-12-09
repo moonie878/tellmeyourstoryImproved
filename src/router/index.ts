@@ -145,13 +145,6 @@ const routes: RouteRecordRaw[] = [
   meta: { requiresAuth: true, prerender: false },
 },
   {
-    // Phone dashboard: full screen (bare), for the always-on desk phone.
-    path: '/admin/today',
-    name: 'admin-today',
-    component: () => import('../views/AdminTodayView.vue'),
-    meta: { requiresAuth: true, prerender: false, bare: true },
-  },
-  {
     path: '/admin/outreach',
     name: 'admin-outreach',
     component: () => import('../views/AdminOutreachView.vue'),
