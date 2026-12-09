@@ -113,3 +113,13 @@ export function christmasPhase(): ChristmasPhase {
   if (daysUntilPrintCutoff() <= 14) return 'countdown'
   return 'early'
 }
+/**
+ * The homepage Christmas band ("schedule it for Christmas morning") shows
+ * during the season until 23:59 on Christmas Eve, UK time. December is GMT,
+ * so UTC is UK time here. From Christmas Day it hides itself, no deploy needed.
+ */
+export const CHRISTMAS_EVE_END = new Date(`${CHRISTMAS_YEAR}-12-24T23:59:59Z`)
+
+export function showChristmasBand(now = new Date()): boolean {
+  return now >= SEASON_START && now <= CHRISTMAS_EVE_END
+}

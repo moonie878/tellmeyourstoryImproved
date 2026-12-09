@@ -249,6 +249,9 @@
         <p class="mt-6 text-center text-xs text-[#8C847E]">
           One-time payment · No subscription · No renewal · Download when ready
         </p>
+        <p class="mt-2 text-center text-xs text-[#8C847E]">
+          Add your own questions on every plan. On Free they count towards your 5.
+        </p>
         <!-- Trustpilot link badge -->
 <div class="mt-6 flex justify-center">
   

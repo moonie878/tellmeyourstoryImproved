@@ -84,6 +84,9 @@
       </div>
     </section>
 
+    <!-- 1a. CHRISTMAS BAND (hides itself after 24 Dec, lib/christmas.ts) -->
+    <ChristmasScheduleBand />
+
 <ListenDemo
   recording-id="d9590900-658a-44f8-927f-c35ff8f7d90b"
   chapter="Relationships & Love"
@@ -558,7 +561,7 @@
         <h2 class="section-title mt-3 text-center">Before you start</h2>
 
         <div class="mt-10 divide-y divide-[#E8DDD0] rounded-2xl border border-[#E8DDD0] bg-white">
-          <details v-for="item in faqs" :key="item.q" class="faq-item px-5 py-4 sm:px-6">
+          <details v-for="item in faqs" :id="item.id" :key="item.q" class="faq-item scroll-mt-24 px-5 py-4 sm:px-6">
             <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-[#1C1917]">
               {{ item.q }}
               <span class="faq-icon flex-shrink-0 text-xl leading-none text-[#7C5C3B]" aria-hidden="true">+</span>
@@ -645,8 +648,9 @@ import { useSeo } from '../composables/useSeo'
 import EmailCaptureForm from '../components/Marketing/EmailCaptureForm.vue'
 import PricingTable from '../components/pricing/PricingTable.vue'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
-import { PRINT_CUTOFF_LABEL } from '../lib/christmas'
+import { PRINT_CUTOFF_LABEL, canStillOrderPrint, isChristmasSeason } from '../lib/christmas'
 import ListenDemo from '../components/ListenDemo.vue'
+import ChristmasScheduleBand from '../components/ChristmasScheduleBand.vue'
 
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 
@@ -755,7 +759,7 @@ const storyOptions = [
 const howSteps = [
   {
     title: 'Choose whose story it is',
-    desc: "Mum, Dad, Nan or Grandad, a partner, or your own. Each story type has questions written for that person's life. Sit down together — or send them their questions: one arrives each week, and they just tap and talk. No app or account needed.",
+    desc: "Mum, Dad, Nan or Grandad, a partner, or your own. Each story type has questions written for that person's life, and you can add your own questions, or reword ours. Sit down together — or send them their questions: one arrives each week, and they just tap and talk. No app or account needed.",
   },
   {
     title: 'Speak or type — we write it up',
@@ -791,7 +795,16 @@ const faqs = [
   },
   {
     q: 'How long does a printed book take?',
-    a: `Books are printed to order and usually arrive within 10–14 days in the UK. For Christmas, order your printed book by ${PRINT_CUTOFF_LABEL}.`,
+    a: `Books are printed to order and usually arrive within 10–14 days in the UK.${
+      isChristmasSeason() && canStillOrderPrint() ? ` For Christmas, order your own printed book by ${PRINT_CUTOFF_LABEL}.` : ''
+    }${
+      isChristmasSeason() ? " If you give one as a gift, it's made once their story is written, so it arrives after Christmas." : ''
+    }`,
+  },
+  {
+    id: 'own-questions',
+    q: 'Can I add my own questions?',
+    a: "Yes. Add as many as you like, reword any of ours, and choose which one they get next. Great for family in-jokes, places, or the story you've always wanted to hear.",
   },
   {
     q: 'Can I try it before paying?',

@@ -2,6 +2,7 @@ import { posthog } from './posthog'
 import { getCurrentUtmData } from './utm'
 
 type AnalyticsEvent =
+  | 'xmas_band_click'
   | 'preview_opened'
   | 'upgrade_clicked'
   | 'story_completed'

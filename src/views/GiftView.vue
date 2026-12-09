@@ -48,8 +48,8 @@
       <p class="text-sm font-medium">
         Your {{ campaignDiscountRef }}% {{ campaignLabel }} discount is applied
       </p>
-      <p v-if="showPrintDeadline" class="mt-0.5 text-xs text-[#E8DDD0]">
-        Order printed books by {{ printCutoffLabel }} to arrive in time
+      <p v-if="showChristmasNote" class="mt-0.5 text-xs text-[#E8DDD0]">
+        Their gift can arrive by email on Christmas morning. A printed book is made once their story is written, so it arrives after Christmas.
       </p>
     </div>
 
@@ -112,6 +112,7 @@
         <p class="mx-auto mt-3 max-w-lg text-sm leading-6 text-stone-500">
           Every gift includes 100+ guided questions and voice recording, with a QR code beside each recorded story
           if they order a printed book (from £{{ printFrom }} including UK delivery).
+          They can add their own questions, or reword ours, once they start.
         </p>
         <!--
           Someone choosing a gift could not see what any of it looked like
@@ -173,6 +174,7 @@
                 <span v-if="keepsake.originalPrice" class="text-sm text-[#6C6460] line-through">£{{ keepsake.originalPrice }}</span>
               </div>
               <p class="mt-1 text-[11px] text-[#9C7C5C]">Hardback and UK delivery included</p>
+              <p v-if="christmasSeason" class="mt-1 max-w-[16rem] text-[11px] leading-4 text-[#A8A29E] md:ml-auto">The book is made once their story is written, so it arrives after Christmas.</p>
             </div>
             <button
               @click="selectProduct(keepsake)"
@@ -515,7 +517,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
-import { PRINT_CUTOFF_LABEL, isChristmasSeason, canStillOrderPrint } from '../lib/christmas'
+import { isChristmasSeason } from '../lib/christmas'
 import {
   GIFT_MESSAGE_MAX, GIFT_NAME_MAX, DELIVERY_TIMES,
   londonToday, latestDate, isFutureLondon, describeDelivery, isEmail,
@@ -546,13 +548,11 @@ const campaignLabel = computed(
   () => saleLabel.value || (campaignKey && CAMPAIGN_LABELS[campaignKey]) || 'Christmas',
 )
 
-// The print deadline only belongs on the banner during the Christmas season and
-// while books can still arrive. Both read from lib/christmas.ts, so the date
-// never has to be updated in two places.
-const printCutoffLabel = PRINT_CUTOFF_LABEL
-const showPrintDeadline = computed(
-  () => campaignKey === 'christmas' && isChristmasSeason() && canStillOrderPrint(),
-)
+// A gifted printed book is made once their story is written, so it can never
+// arrive for Christmas, whatever the print date. During the season the campaign
+// banner says so, and points to Christmas-morning email instead (lib/christmas.ts).
+const showChristmasNote = computed(() => campaignKey === 'christmas' && isChristmasSeason())
+const christmasSeason = isChristmasSeason()
 
 onMounted(async () => {
   // Always ask: a site-wide sale applies even without a campaign link. The
@@ -744,7 +744,8 @@ const form = ref({
   recipientName: '',
   buyerEmail: '',
   giftMessage: '',
-  deliveryMode: 'buyer' as 'buyer' | 'scheduled',
+  // ?schedule=1 (e.g. the homepage Christmas band) preselects "Email it to them on a date I choose".
+  deliveryMode: (route.query.schedule === '1' ? 'scheduled' : 'buyer') as 'buyer' | 'scheduled',
   recipientEmail: '',
   deliverDate: '',
   deliverTime: '07:00',
