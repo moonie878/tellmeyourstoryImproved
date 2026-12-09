@@ -1,7 +1,7 @@
 /*
  * mail.js — the dashboard's inbox widget (Fasthosts mailbox), ADMINS ONLY.
  *
- * Reads with IMAP (imapflow), replies with SMTP (nodemailer). Env vars, read
+ * Reads with IMAP (imapflow), sends with SMTP (nodemailer). Env vars, read
  * only here and never logged or sent to the browser:
  *   MAIL_USER, MAIL_PASSWORD
  *   MAIL_IMAP_HOST (default mail.livemail.co.uk, 993, TLS)
@@ -9,11 +9,14 @@
  *   MAIL_IMAP_PORT / MAIL_SMTP_PORT only if Fasthosts ever changes them
  *
  * Every request opens a connection, does its work and closes it, within 15 s.
- * The inbox list is cached for 5 minutes (one IMAP login per 5 minutes however
- * many tabs are open); a failure keeps the last list and waits 2 minutes.
+ * The first page of Inbox and of Sent (10 messages) is cached for 5 minutes;
+ * a failure keeps the last list and waits 2 minutes. "Load more" pages (20 at
+ * a time, by UID, newest first, no limit on how far back) and searches (from
+ * or subject, max 50) are fetched on request and not cached.
  * Message bodies are fetched only when opened, never cached, never logged.
- * Replies: max 10,000 characters, max 10 sends an hour, recipient taken from
- * the original message (never from the browser), no attachments.
+ * Sending (replies and new emails share one budget): max 10,000 characters,
+ * max 10 sends an hour, max 5 recipients each checked on the server, no CC,
+ * BCC or attachments. Every send is filed in Sent.
  */
 
 const { ImapFlow } = require('imapflow')
@@ -25,10 +28,15 @@ const sanitizeHtml = require('sanitize-html')
 const LIMIT_MS = 15000
 const INBOX_MS = 5 * 60 * 1000
 const FAIL_WAIT_MS = 2 * 60 * 1000
-const LIST_SIZE = 10
+const FIRST_PAGE = 10
+const MORE_PAGE = 20
+const SEARCH_MAX = 50
 const MAX_REPLY = 10000
+const MAX_SUBJECT = 200
+const MAX_RECIPIENTS = 5
 const SENDS_PER_HOUR = 10
 const MAX_MESSAGE_BYTES = 5 * 1024 * 1024
+const FOLDERS = ['inbox', 'sent']
 
 const MSG = {
   missing: 'Not connected — add MAIL_* on Render',
@@ -57,6 +65,21 @@ function withLimit(promise, onTimeout) {
 }
 
 const addr = (a) => (a ? { name: a.name || '', address: a.address || '' } : null)
+
+// One plain address: no names, no comments, no line breaks.
+const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
+
+/** "a@x.uk, b@y.uk" → { list } or { error }. 1–5 addresses, each checked. */
+function parseRecipients(input) {
+  if (typeof input !== 'string') return { error: 'Add an email address' }
+  const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
+  if (!parts.length) return { error: 'Add an email address' }
+  if (parts.length > MAX_RECIPIENTS) return { error: `Up to ${MAX_RECIPIENTS} addresses, separated by commas` }
+  const bad = parts.filter((p) => p.length > 254 || !EMAIL_RE.test(p) || p.includes('..'))
+  if (bad.length) return { error: `Not a valid email address: ${bad.slice(0, 3).join(', ')}` }
+  const seen = new Set()
+  return { list: parts.filter((p) => !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase())) }
+}
 
 function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodemailer.createTransport } = {}) {
   const configured = () => Boolean(env.MAIL_USER && env.MAIL_PASSWORD)
@@ -90,60 +113,87 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
     }
   }
 
-  // ─── Inbox list (cached) ────────────────────────────────────────────────────
+  async function sentFolder(client) {
+    const boxes = await client.list()
+    return (boxes.find((b) => b.specialUse === '\\Sent') || boxes.find((b) => /^(INBOX[./])?Sent( Items| Messages)?$/i.test(b.path)) || {}).path || null
+  }
+  const pathOf = async (client, folder) => (folder === 'sent' ? sentFolder(client) : 'INBOX')
 
-  let cache = null // { data, at }
-  let failedAt = 0
-  let lastError = ''
-  let pending = null
+  // ─── Lists ──────────────────────────────────────────────────────────────────
 
-  async function buildInbox() {
-    return withImap(async (client) => {
-      const lock = await client.getMailboxLock('INBOX', { readOnly: true })
-      try {
-        const total = client.mailbox.exists || 0
-        const st = await client.status('INBOX', { unseen: true })
-        const messages = []
-        if (total > 0) {
-          const from = Math.max(1, total - LIST_SIZE + 1)
-          for await (const m of client.fetch(`${from}:*`, { uid: true, envelope: true, flags: true, internalDate: true })) {
-            messages.push({
-              uid: m.uid,
-              from: addr(m.envelope?.from?.[0]),
-              subject: m.envelope?.subject || '(no subject)',
-              at: (m.envelope?.date || m.internalDate || new Date()).toISOString(),
-              unread: !m.flags?.has('\\Seen'),
-            })
-          }
+  /**
+   * Newest first. before = only UIDs below it ("Load more"); q = from or
+   * subject contains it. UIDs only ever grow, so paging by UID stays right
+   * when new mail arrives between pages.
+   */
+  async function listIn(client, folder, { before = 0, q = '', limit = FIRST_PAGE } = {}) {
+    const path = await pathOf(client, folder)
+    if (!path) return { messages: [], hasMore: false, noFolder: true }
+    const lock = await client.getMailboxLock(path, { readOnly: true })
+    try {
+      if (!client.mailbox.exists || before === 1) return { messages: [], hasMore: false }
+      const criteria = q ? { or: [{ from: q }, { subject: q }] } : { all: true }
+      if (before) criteria.uid = `1:${before - 1}`
+      const uids = ((await client.search(criteria, { uid: true })) || []).sort((a, b) => b - a)
+      const page = uids.slice(0, limit)
+      const messages = []
+      if (page.length) {
+        for await (const m of client.fetch(page.join(','), { uid: true, envelope: true, flags: true, internalDate: true }, { uid: true })) {
+          messages.push({
+            uid: m.uid,
+            from: addr(m.envelope?.from?.[0]),
+            to: (m.envelope?.to || []).slice(0, MAX_RECIPIENTS).map(addr),
+            subject: m.envelope?.subject || '(no subject)',
+            at: (m.envelope?.date || m.internalDate || new Date()).toISOString(),
+            unread: !m.flags?.has('\\Seen'),
+          })
         }
-        messages.sort((a, b) => b.uid - a.uid)
-        return { connected: true, unread: st.unseen || 0, total, messages: messages.slice(0, LIST_SIZE) }
-      } finally { lock.release() }
+      }
+      messages.sort((a, b) => b.uid - a.uid)
+      return { messages, hasMore: uids.length > limit }
+    } finally { lock.release() }
+  }
+
+  async function buildFirst(folder) {
+    return withImap(async (client) => {
+      const out = await listIn(client, folder)
+      const unread = (await client.status('INBOX', { unseen: true })).unseen || 0
+      return { connected: true, folder, unread, ...out }
     })
   }
 
-  /** The cached list; force = after a reply or a manual refresh. */
-  async function inbox({ force = false } = {}) {
+  // The first page of each folder is cached; everything else is fetched on request.
+  const caches = { inbox: { data: null, at: 0, failedAt: 0, error: '', pending: null }, sent: { data: null, at: 0, failedAt: 0, error: '', pending: null } }
+  const clearCaches = () => { for (const c of Object.values(caches)) c.at = 0 }
+
+  async function first(folder = 'inbox', { force = false } = {}) {
     if (!configured()) return { data: { connected: false, message: MSG.missing } }
-    const fresh = cache && Date.now() - cache.at < INBOX_MS
-    const waiting = failedAt && Date.now() - failedAt < FAIL_WAIT_MS
-    if ((fresh && !force) || (waiting && !force && cache)) {
-      return { data: cache.data, at: cache.at, error: waiting ? lastError : '' }
+    const c = caches[folder]
+    const fresh = c.data && Date.now() - c.at < INBOX_MS
+    const waiting = c.failedAt && Date.now() - c.failedAt < FAIL_WAIT_MS
+    if ((fresh && !force) || (waiting && !force && c.data)) return { data: c.data, at: c.at, error: waiting ? c.error : '' }
+    if (waiting && !force) return { error: c.error, retryAfter: Math.ceil((FAIL_WAIT_MS - (Date.now() - c.failedAt)) / 1000) }
+    if (!c.pending) {
+      c.pending = buildFirst(folder)
+        .then((data) => { Object.assign(c, { data, at: Date.now(), failedAt: 0, error: '' }) })
+        .catch((err) => { Object.assign(c, { failedAt: Date.now(), error: err.message || MSG.down }); console.error('[mail] list:', err.kind || 'down') })
+        .finally(() => { c.pending = null })
     }
-    if (waiting && !force) return { error: lastError, retryAfter: Math.ceil((FAIL_WAIT_MS - (Date.now() - failedAt)) / 1000) }
-    if (!pending) {
-      pending = buildInbox()
-        .then((data) => { cache = { data, at: Date.now() }; failedAt = 0; lastError = '' })
-        .catch((err) => { failedAt = Date.now(); lastError = err.message || MSG.down; console.error('[mail] inbox:', err.kind || 'down') })
-        .finally(() => { pending = null })
-    }
-    await pending
-    if (lastError) {
+    await c.pending
+    if (c.error) {
       // Login problems need Mark, not a retry: show them as the widget's message.
-      if (lastError === MSG.login && !cache) return { data: { connected: false, message: MSG.login } }
-      return cache ? { data: cache.data, at: cache.at, error: lastError } : { error: lastError, retryAfter: FAIL_WAIT_MS / 1000 }
+      if (c.error === MSG.login && !c.data) return { data: { connected: false, message: MSG.login } }
+      return c.data ? { data: c.data, at: c.at, error: c.error } : { error: c.error, retryAfter: FAIL_WAIT_MS / 1000 }
     }
-    return { data: cache.data, at: cache.at, error: '' }
+    return { data: c.data, at: c.at, error: '' }
+  }
+
+  /** Back-compatible name for the v1 page. */
+  const inbox = (opts) => first('inbox', opts)
+
+  /** "Load more" (before) or a search (q). Not cached. */
+  async function more(folder, { before = 0, q = '' } = {}) {
+    return withImap((client) => listIn(client, folder, q ? { q, limit: SEARCH_MAX } : { before, limit: MORE_PAGE }))
   }
 
   // ─── One message (never cached) ─────────────────────────────────────────────
@@ -157,13 +207,15 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
     return m ? { source: m.source, unread: !m.flags?.has('\\Seen') } : null
   }
 
-  async function message(uid, { images = false } = {}) {
+  async function message(uid, { images = false, folder = 'inbox' } = {}) {
     return withImap(async (client) => {
-      const lock = await client.getMailboxLock('INBOX', { readOnly: true })
+      const path = await pathOf(client, folder)
+      if (!path) return null
+      const lock = await client.getMailboxLock(path, { readOnly: true })
       try {
         const raw = await readRaw(client, uid)
         if (!raw) return null
-        if (raw.tooBig) return { uid, tooBig: true, text: 'This message is over 5 MB — open it in webmail.' }
+        if (raw.tooBig) return { uid, folder, tooBig: true, text: 'This message is over 5 MB — open it in webmail.' }
         const p = await simpleParser(raw.source, { skipImageLinks: true, skipTextToHtml: true })
         let html = null
         let blockedImages = 0
@@ -187,6 +239,7 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
         }
         return {
           uid,
+          folder,
           from: addr(p.from?.value?.[0]),
           to: (p.to?.value || []).map(addr),
           subject: p.subject || '(no subject)',
@@ -201,7 +254,22 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
     })
   }
 
-  // ─── Reply ──────────────────────────────────────────────────────────────────
+  /** Inbox only: put the \Seen flag back off. */
+  async function markUnread(uid) {
+    const found = await withImap(async (client) => {
+      const lock = await client.getMailboxLock('INBOX')
+      try {
+        const meta = await client.fetchOne(String(uid), { uid: true }, { uid: true })
+        if (!meta) return false
+        await client.messageFlagsRemove(String(uid), ['\\Seen'], { uid: true })
+        return true
+      } finally { lock.release() }
+    })
+    clearCaches()
+    return found
+  }
+
+  // ─── Sending (replies and new emails share one hourly budget) ───────────────
 
   const sendTimes = []
   function sendsLeft() {
@@ -209,10 +277,40 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
     while (sendTimes.length && sendTimes[0] < hourAgo) sendTimes.shift()
     return SENDS_PER_HOUR - sendTimes.length
   }
+  /** Take one send from the budget, or say no. Counted on attempt, so a stuck button can't loop. */
+  function takeSend() {
+    if (sendsLeft() <= 0) return { ok: false, status: 429, error: `Send limit reached (${SENDS_PER_HOUR} an hour, replies and new emails together) — try again later` }
+    sendTimes.push(Date.now())
+    return null
+  }
 
-  async function sentFolder(client) {
-    const boxes = await client.list()
-    return (boxes.find((b) => b.specialUse === '\\Sent') || boxes.find((b) => /^(INBOX[./])?Sent( Items| Messages)?$/i.test(b.path)) || {}).path || null
+  /** SMTP to `to` (plain addresses), then file `raw` in Sent. Returns sentSaved. */
+  async function deliver(to, raw, after) {
+    const transport = createTransport({
+      host: smtpHost(),
+      port: Number(env.MAIL_SMTP_PORT) || 465,
+      secure: true,
+      auth: { user: env.MAIL_USER, pass: env.MAIL_PASSWORD },
+      connectionTimeout: LIMIT_MS, greetingTimeout: LIMIT_MS, socketTimeout: LIMIT_MS,
+      logger: false, debug: false,
+    })
+    try {
+      await withLimit(transport.sendMail({ envelope: { from: env.MAIL_USER, to }, raw }), () => transport.close())
+    } catch (err) {
+      throw new MailError(kindOf(err))
+    } finally { transport.close() }
+
+    // The email has gone even if filing it fails, so report that rather than an error.
+    let sentSaved = false
+    try {
+      await withImap(async (client) => {
+        const sent = await sentFolder(client)
+        if (sent) { await client.append(sent, raw, ['\\Seen']); sentSaved = true }
+        if (after) await after(client)
+      })
+    } catch (err) { console.error('[mail] after send:', err.kind || 'down') }
+    clearCaches()
+    return sentSaved
   }
 
   /**
@@ -221,10 +319,9 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
    */
   async function reply(uid, text) {
     if (!configured()) throw new MailError('missing')
-    if (sendsLeft() <= 0) return { ok: false, status: 429, error: `Reply limit reached (${SENDS_PER_HOUR} an hour) — try again later` }
-    sendTimes.push(Date.now()) // counted on attempt, so a stuck button can't loop
+    const no = takeSend()
+    if (no) return no
 
-    // 1. Read the original (headers only matter) and build the reply.
     const original = await withImap(async (client) => {
       const lock = await client.getMailboxLock('INBOX', { readOnly: true })
       try {
@@ -252,37 +349,23 @@ function makeMail({ env = process.env, Imap = ImapFlow, createTransport = nodema
       date: new Date(),
     }).compile().build()
 
-    // 2. Send over SMTP.
-    const transport = createTransport({
-      host: smtpHost(),
-      port: Number(env.MAIL_SMTP_PORT) || 465,
-      secure: true,
-      auth: { user: env.MAIL_USER, pass: env.MAIL_PASSWORD },
-      connectionTimeout: LIMIT_MS, greetingTimeout: LIMIT_MS, socketTimeout: LIMIT_MS,
-      logger: false, debug: false,
+    const sentSaved = await deliver([to.address], raw, async (client) => {
+      const lock = await client.getMailboxLock('INBOX')
+      try { await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }) } finally { lock.release() }
     })
-    try {
-      await withLimit(transport.sendMail({ envelope: { from: env.MAIL_USER, to: [to.address] }, raw }), () => transport.close())
-    } catch (err) {
-      throw new MailError(kindOf(err))
-    } finally { transport.close() }
-
-    // 3. File it in Sent and mark the original read. The reply has gone even
-    //    if this part fails, so report that rather than an error.
-    let sentSaved = false
-    try {
-      await withImap(async (client) => {
-        const sent = await sentFolder(client)
-        if (sent) { await client.append(sent, raw, ['\\Seen']); sentSaved = true }
-        const lock = await client.getMailboxLock('INBOX')
-        try { await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }) } finally { lock.release() }
-      })
-    } catch (err) { console.error('[mail] after send:', err.kind || 'down') }
-    cache = null // the list changes (read state)
     return { ok: true, sentSaved }
   }
 
-  return { inbox, message, reply, sendsLeft }
+  /** A new email to 1–5 addresses (already checked by parseRecipients). */
+  async function compose(to, subject, text) {
+    if (!configured()) throw new MailError('missing')
+    const no = takeSend()
+    if (no) return no
+    const raw = await new MailComposer({ from: env.MAIL_USER, to, subject, text, date: new Date() }).compile().build()
+    return { ok: true, sentSaved: await deliver(to, raw) }
+  }
+
+  return { inbox, first, more, message, markUnread, reply, compose, sendsLeft }
 }
 
 /** Routes under /admin/api/mail, admins only (requireAdmin from server.js). */
@@ -295,41 +378,90 @@ function mountMail(app, { requireAdmin, mail = makeMail() }) {
       ? { data: { connected: false, message: MSG.missing } }
       : { error: MSG[kind], kind })
   }
-  const uidOf = (v) => (/^\d{1,10}$/.test(String(v)) ? Number(v) : null)
+  const uidOf = (v) => (/^\d{1,10}$/.test(String(v)) && Number(v) > 0 ? Number(v) : null)
+  const folderOf = (v) => (v === undefined || v === '' ? 'inbox' : FOLDERS.includes(v) ? v : null)
+  const textOf = (v) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n') : '')
+  const tooLong = (res) => res.status(413).json({ error: `Emails are limited to ${MAX_REPLY.toLocaleString('en-GB')} characters` })
 
+  const sendList = async (req, res, folder, force) => {
+    const out = await mail.first(folder, { force })
+    if (out.retryAfter) res.set('Retry-After', String(out.retryAfter))
+    res.status(out.data ? 200 : 503).json(out)
+  }
+
+  // v1 route, kept so a page still open from before the deploy keeps working.
   app.get('/admin/api/mail/inbox', async (req, res) => {
     if (!(await requireAdmin(req, res))) return
+    try { await sendList(req, res, 'inbox', req.query.refresh === '1') } catch (err) { fail(res, err) }
+  })
+
+  // ?folder=inbox|sent  first page (cached) · &before=UID  next 20 · &q=text  search (max 50)
+  app.get('/admin/api/mail/list', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return
+    const folder = folderOf(req.query.folder)
+    if (!folder) return res.status(400).json({ error: 'Unknown folder' })
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : ''
+    if (q && (q.length > 100 || /[\u0000-\u001f\u007f"\\]/.test(q))) return res.status(400).json({ error: 'Search for up to 100 characters, without quotes' })
+    const before = req.query.before === undefined ? 0 : uidOf(req.query.before)
+    if (before === null) return res.status(400).json({ error: 'Bad message id' })
     try {
-      const out = await mail.inbox({ force: req.query.refresh === '1' })
-      if (out.retryAfter) res.set('Retry-After', String(out.retryAfter))
-      res.status(out.data ? 200 : 503).json(out)
+      if (!q && !before) return await sendList(req, res, folder, req.query.refresh === '1')
+      res.json({ data: { connected: true, folder, ...(await mail.more(folder, { before, q })) } })
     } catch (err) { fail(res, err) }
   })
 
   app.get('/admin/api/mail/message/:uid', async (req, res) => {
     if (!(await requireAdmin(req, res))) return
     const uid = uidOf(req.params.uid)
+    const folder = folderOf(req.query.folder)
+    if (!uid || !folder) return res.status(400).json({ error: 'Bad message id' })
+    try {
+      const m = await mail.message(uid, { images: req.query.images === '1', folder })
+      if (!m) return res.status(404).json({ error: 'That message is no longer there' })
+      res.json({ message: m })
+    } catch (err) { fail(res, err) }
+  })
+
+  app.post('/admin/api/mail/unread', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return
+    const uid = uidOf(req.body?.uid)
     if (!uid) return res.status(400).json({ error: 'Bad message id' })
     try {
-      const m = await mail.message(uid, { images: req.query.images === '1' })
-      if (!m) return res.status(404).json({ error: 'That message is no longer in the inbox' })
-      res.json({ message: m })
+      if (!(await mail.markUnread(uid))) return res.status(404).json({ error: 'That message is no longer in the inbox' })
+      res.json({ ok: true })
     } catch (err) { fail(res, err) }
   })
 
   app.post('/admin/api/mail/reply', async (req, res) => {
     if (!(await requireAdmin(req, res))) return
     const uid = uidOf(req.body?.uid)
-    const text = typeof req.body?.text === 'string' ? req.body.text.replace(/\r\n/g, '\n') : ''
+    const text = textOf(req.body?.text)
     if (!uid) return res.status(400).json({ error: 'Bad message id' })
     if (!text.trim()) return res.status(400).json({ error: 'Write a reply first' })
-    if (text.length > MAX_REPLY) return res.status(413).json({ error: `Replies are limited to ${MAX_REPLY.toLocaleString('en-GB')} characters` })
+    if (text.length > MAX_REPLY) return tooLong(res)
     try {
       const out = await mail.reply(uid, text)
       if (!out.ok) return res.status(out.status).json({ error: out.error })
       res.json({ ok: true, sentSaved: out.sentSaved, sendsLeft: mail.sendsLeft() })
     } catch (err) { fail(res, err) }
   })
+
+  app.post('/admin/api/mail/send', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return
+    const to = parseRecipients(req.body?.to)
+    if (to.error) return res.status(400).json({ error: to.error })
+    const subject = typeof req.body?.subject === 'string' ? req.body.subject.replace(/[\r\n]+/g, ' ').trim() : ''
+    if (!subject) return res.status(400).json({ error: 'Add a subject' })
+    if (subject.length > MAX_SUBJECT) return res.status(400).json({ error: `Subjects are limited to ${MAX_SUBJECT} characters` })
+    const text = textOf(req.body?.text)
+    if (!text.trim()) return res.status(400).json({ error: 'Write the email first' })
+    if (text.length > MAX_REPLY) return tooLong(res)
+    try {
+      const out = await mail.compose(to.list, subject, text)
+      if (!out.ok) return res.status(out.status).json({ error: out.error })
+      res.json({ ok: true, sentSaved: out.sentSaved, sendsLeft: mail.sendsLeft() })
+    } catch (err) { fail(res, err) }
+  })
 }
 
-module.exports = { makeMail, mountMail, MAX_REPLY, SENDS_PER_HOUR, MSG }
+module.exports = { makeMail, mountMail, parseRecipients, MAX_REPLY, MAX_RECIPIENTS, SENDS_PER_HOUR, MSG }
