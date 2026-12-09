@@ -430,7 +430,7 @@ const COLS = { desktop: 12, tablet: 6, phone: 1 }
 const WIDGET_IDS = new Set([
   'today', 'month', 'conversion', 'gifts', 'stories', 'tasks', 'recent', 'revenue', 'product-mix', 'funnel',
   'story-health', 'next-gifts', 'cron', 'discounts', 'countdown', 'links', 'traffic', 'email', 'print', 'lifetime',
-  'search',
+  'search', 'inbox',
 ])
 
 function cleanLayout(bp, layout) {
@@ -567,7 +567,7 @@ function mountDashboard(app, deps) {
       .abortSignal(AbortSignal.timeout(DB_MS))
     if (error) {
       console.error('[dashboard] layout read:', error.message)
-      return res.json({ saved: false, store: 'missing', layouts: {}, settings: null })
+      return res.json({ saved: false, store: 'missing', layouts: {}, settings: null, admin: idList('ADMIN_USER_IDS').includes(userId) })
     }
     const out = {}
     let settings = null
@@ -575,7 +575,7 @@ function mountDashboard(app, deps) {
       if (r.breakpoint === 'settings') settings = r.layout
       else if (BREAKPOINTS.includes(r.breakpoint)) out[r.breakpoint] = r.layout
     }
-    res.json({ saved: true, layouts: out, settings })
+    res.json({ saved: true, layouts: out, settings, admin: idList('ADMIN_USER_IDS').includes(userId) })
   })
 
   app.put('/admin/api/dashboard/layout', async (req, res) => {

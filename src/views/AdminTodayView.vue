@@ -314,6 +314,9 @@
                 <p v-if="d('print').environment === 'sandbox'" class="foot amber">Lulu sandbox — test orders only</p>
               </template>
 
+              <!-- 21. Inbox (admins only) -->
+              <InboxWidget v-else-if="item.i === 'inbox' && isAdmin" :send="send" :theme="theme" />
+
               <!-- 20. Google search -->
               <template v-else-if="item.i === 'search'">
                 <p v-if="d('search').empty" class="body muted">{{ d('search').message }}</p>
@@ -368,6 +371,7 @@ import { GridLayout, GridItem } from 'grid-layout-plus'
 import { supabase } from '../lib/supabase'
 import RevenueChart from '../components/dashboard/RevenueChart.vue'
 import SearchClicksChart from '../components/dashboard/SearchClicksChart.vue'
+import InboxWidget from '../components/dashboard/InboxWidget.vue'
 import {
   COLS, WIDGETS, WIDGET_BY_ID, DEFAULT_LAYOUTS, DEFAULT_LINKS,
   type Breakpoint, type Item, type Link,
@@ -411,18 +415,19 @@ const layoutNote = ref('')
 const theme = ref<'dark' | 'light'>('dark')
 const links = ref<Link[]>(DEFAULT_LINKS)
 const linksText = ref('')
+const isAdmin = ref(false) // from the layout reply; dashboard-only users never get the inbox
 
 const christmasOver = () => daysUntilChristmas() === 0 && !isChristmasDayUK()
 const copy = (items: Item[]) => items.map((x) => ({ ...x }))
 
 function layoutFor(b: Breakpoint) {
-  const items = copy(saved[b] || DEFAULT_LAYOUTS[b]).filter((x) => WIDGET_BY_ID[x.i])
+  const items = copy(saved[b] || DEFAULT_LAYOUTS[b]).filter((x) => WIDGET_BY_ID[x.i] && (isAdmin.value || !WIDGET_BY_ID[x.i].adminOnly))
   // The countdown hides itself after Christmas Day.
   return christmasOver() ? items.filter((x) => x.i !== 'countdown') : items
 }
 
 const hiddenWidgets = computed(() => WIDGETS.filter((w) =>
-  !layout.value.some((x) => x.i === w.id) && !(w.id === 'countdown' && christmasOver())))
+  !layout.value.some((x) => x.i === w.id) && !(w.id === 'countdown' && christmasOver()) && (isAdmin.value || !w.adminOnly)))
 
 function onResize() {
   const next = widthBp()
@@ -445,6 +450,7 @@ async function loadLayouts() {
   try {
     const json = await api('GET', '/admin/api/dashboard/layout')
     Object.assign(saved, json.layouts || {})
+    isAdmin.value = json.admin === true
     if (json.settings) {
       theme.value = json.settings.theme === 'light' ? 'light' : 'dark'
       if (Array.isArray(json.settings.links)) links.value = json.settings.links

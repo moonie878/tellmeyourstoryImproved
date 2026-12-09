@@ -4,6 +4,7 @@ const cors = require('cors')
 const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
+const { mountMail } = require('./mail')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
 const multer = require('multer')
@@ -3510,6 +3511,9 @@ async function requireAdmin(req, res) {
 // Dashboard (/admin/today): one summary route, layouts and tasks. Its routes
 // also accept DASHBOARD_USER_IDS, which open nothing else.
 mountDashboard(app, { supabaseAdmin, testEmails: CRM_TEST_EMAILS, stripe, giftProducts: GIFT_PRODUCTS, getLuluAccessToken })
+
+// Dashboard inbox (Fasthosts IMAP/SMTP): ADMIN_USER_IDS only, never dashboard-only users.
+mountMail(app, { requireAdmin })
 
 /**
  * Reads a whole table in pages. Supabase caps a single select at 1,000 rows.
