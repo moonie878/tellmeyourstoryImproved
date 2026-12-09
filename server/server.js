@@ -4,6 +4,7 @@ const cors = require('cors')
 const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountToday } = require('./today')
+const { mountWidgets, recordCronRun } = require('./widgets')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
 const multer = require('multer')
@@ -1521,9 +1522,11 @@ app.get('/cron/gift-deliveries', async (req, res) => {
       supabaseAdmin, resend, frontendUrl: FRONTEND_URL, dryRun: req.query.dry === '1',
     })
     if (result.due) console.log('Gift deliveries:', JSON.stringify({ ...result, wouldSend: undefined }))
+    if (req.query.dry !== '1') await recordCronRun(supabaseAdmin, 'gift-deliveries', true)
     res.json(result)
   } catch (err) {
     console.error('Gift deliveries cron error:', err.message)
+    if (req.query.dry !== '1') await recordCronRun(supabaseAdmin, 'gift-deliveries', false, err.message)
     res.status(500).json({ error: err.message })
   }
 })
@@ -2214,9 +2217,11 @@ app.get('/cron/storyteller-prompts', async (req, res) => {
       }
     }
 
+    if (!dryRun && !onlyLink) await recordCronRun(supabaseAdmin, 'storyteller-prompts', true)
     res.json({ sent, checked: (links || []).length, dryRun, ...(dryRun ? { wouldSend: report } : {}) })
   } catch (err) {
     console.error('Storyteller cron error:', err.message)
+    if (!dryRun && !onlyLink) await recordCronRun(supabaseAdmin, 'storyteller-prompts', false, err.message)
     res.status(500).json({ error: err.message })
   }
 })
@@ -3497,6 +3502,8 @@ async function requireAdmin(req, res) {
 // Phone dashboard (/admin/today). Its routes also accept DASHBOARD_USER_IDS,
 // which open nothing else: every other admin route checks ADMIN_USER_IDS only.
 mountToday(app, { supabaseAdmin, listAllUsers, testEmails: CRM_TEST_EMAILS })
+// Widget dashboard (same page): one route per widget, same access check.
+mountWidgets(app, { supabaseAdmin, listAllUsers, testEmails: CRM_TEST_EMAILS, stripe, giftProducts: GIFT_PRODUCTS, getLuluAccessToken })
 
 /**
  * Reads a whole table in pages. Supabase caps a single select at 1,000 rows.

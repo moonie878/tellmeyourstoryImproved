@@ -164,7 +164,7 @@ async function buildToday({ supabaseAdmin, listAllUsers, testEmails }) {
 
   const [purchases, users, gifts] = await Promise.all([
     selectAll(() => supabaseAdmin.from('purchases')
-      .select('paid_at, product, amount_minor, user_id, email')
+      .select('paid_at, product, amount_minor, user_id, email, stripe_session_id')
       .eq('status', 'paid').eq('is_test', false)
       .order('paid_at', { ascending: false })),
     listAllUsers(),
@@ -190,10 +190,12 @@ async function buildToday({ supabaseAdmin, listAllUsers, testEmails }) {
 
   // Conversion: sign-ups in the last 30 days who have paid for anything,
   // matched on account id or email (gift buyers often check out by email).
+  // A gift buyer counts only if that gift is a real paid order (not a test).
+  const realSessions = new Set(purchases.map((p) => p.stripe_session_id).filter(Boolean))
   const paidIds = new Set(purchases.map((p) => p.user_id).filter(Boolean))
   const paidEmails = new Set([
     ...purchases.map((p) => (p.email || '').toLowerCase()),
-    ...gifts.map((g) => (g.buyer_email || '').toLowerCase()),
+    ...gifts.filter((g) => realSessions.has(g.stripe_session_id)).map((g) => (g.buyer_email || '').toLowerCase()),
   ].filter(Boolean))
   const cohort = signedUpSince(last30)
   const paid = cohort.filter((u) => paidIds.has(u.id) || paidEmails.has((u.email || '').toLowerCase())).length
@@ -225,7 +227,7 @@ async function buildToday({ supabaseAdmin, listAllUsers, testEmails }) {
   const answers = weekAnswers.filter((a) => !testProjects.has(a.project_id))
   const voiceCount = answers.filter((a) => a.section_id && voiced.has(`${a.project_id}|${a.section_id}`)).length
 
-  notes.push('PostHog numbers aren’t shown: the server only has a send-only PostHog key.')
+  if (!process.env.POSTHOG_PERSONAL_API_KEY) notes.push('PostHog numbers aren’t shown: add POSTHOG_PERSONAL_API_KEY on Render.')
 
   return {
     generatedAt: now.toISOString(),
@@ -348,4 +350,8 @@ function mountToday(app, { supabaseAdmin, listAllUsers, testEmails = [] }) {
   })
 }
 
-module.exports = { mountToday, requireDashboard, ukWindows, buildToday }
+module.exports = {
+  mountToday, requireDashboard, ukWindows, buildToday,
+  // Shared with server/widgets.js
+  ukDate, ukMidnight, ymd, selectAll, selectIn, pounds, pct, listOpenTasks, PRODUCT_LABELS,
+}
