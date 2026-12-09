@@ -3,6 +3,7 @@ const Stripe = require('stripe')
 const cors = require('cors')
 const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
+const { mountDashboard, recordCronRun } = require('./dashboard')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
 const multer = require('multer')
@@ -154,9 +155,18 @@ app.use(cors({
     'https://www.tellmeyourstory.uk',
     'https://improvedtell.vercel.app',
   ],
-  methods: ['GET', 'POST', 'OPTIONS'],
+  // PUT saves dashboard layouts; PATCH and DELETE are for dashboard tasks.
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Authorization', 'Content-Type'],
   credentials: true,
+  maxAge: 600,
 }))
+
+// Admin API answers are live figures: never let a browser or proxy keep them.
+app.use('/admin/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
+
+// A stray rejected promise must be logged, not take the whole server down.
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err?.message || err))
 
 // ─── Health ───────────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => res.status(200).json({ ok: true }))
@@ -1520,9 +1530,12 @@ app.get('/cron/gift-deliveries', async (req, res) => {
     })
     if (result.due) console.log('Gift deliveries:', JSON.stringify({ ...result, wouldSend: undefined }))
     res.json(result)
+    // Heartbeat after the reply, not awaited: it can never delay or stop deliveries.
+    if (req.query.dry !== '1') recordCronRun(supabaseAdmin, 'gift-deliveries', true)
   } catch (err) {
     console.error('Gift deliveries cron error:', err.message)
     res.status(500).json({ error: err.message })
+    if (req.query.dry !== '1') recordCronRun(supabaseAdmin, 'gift-deliveries', false, err.message)
   }
 })
 
@@ -2213,9 +2226,11 @@ app.get('/cron/storyteller-prompts', async (req, res) => {
     }
 
     res.json({ sent, checked: (links || []).length, dryRun, ...(dryRun ? { wouldSend: report } : {}) })
+    if (!dryRun && !onlyLink) recordCronRun(supabaseAdmin, 'storyteller-prompts', true)
   } catch (err) {
     console.error('Storyteller cron error:', err.message)
     res.status(500).json({ error: err.message })
+    if (!dryRun && !onlyLink) recordCronRun(supabaseAdmin, 'storyteller-prompts', false, err.message)
   }
 })
 
@@ -3491,6 +3506,10 @@ async function requireAdmin(req, res) {
 
   return user
 }
+
+// Dashboard (/admin/today): one summary route, layouts and tasks. Its routes
+// also accept DASHBOARD_USER_IDS, which open nothing else.
+mountDashboard(app, { supabaseAdmin, testEmails: CRM_TEST_EMAILS, stripe, giftProducts: GIFT_PRODUCTS, getLuluAccessToken })
 
 /**
  * Reads a whole table in pages. Supabase caps a single select at 1,000 rows.
