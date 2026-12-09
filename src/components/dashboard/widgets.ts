@@ -40,6 +40,7 @@ export const WIDGETS: WidgetDef[] = [
   { id: 'traffic',      title: 'Website traffic',               endpoint: 'traffic',      refreshSeconds: 600,  minW: 3, minH: 6 },
   { id: 'email',        title: 'Email health · 7 days',         endpoint: 'email',        refreshSeconds: 1800, minW: 2, minH: 3 },
   { id: 'print',        title: 'Print orders · 60 days',        endpoint: 'print',        refreshSeconds: 1800, minW: 2, minH: 3 },
+  { id: 'search',       title: 'Google search · 28 days',       endpoint: 'search',       refreshSeconds: 21600, minW: 4, minH: 8 },
 ]
 
 export const WIDGET_BY_ID = Object.fromEntries(WIDGETS.map((w) => [w.id, w])) as Record<string, WidgetDef>
@@ -55,6 +56,7 @@ export const DEFAULT_LAYOUTS: Record<Breakpoint, Item[]> = {
     it('product-mix', 0, 23, 4, 7), it('funnel', 4, 23, 4, 7), it('stories', 8, 23, 4, 3), it('cron', 8, 26, 4, 4),
     it('discounts', 0, 30, 3, 4), it('story-health', 3, 30, 3, 4), it('email', 6, 30, 3, 4), it('print', 9, 30, 3, 4),
     it('countdown', 0, 34, 4, 3), it('links', 4, 34, 8, 3),
+    it('search', 0, 37, 8, 12),
   ],
   tablet: [
     it('today', 0, 0, 3, 5), it('month', 3, 0, 3, 5),
@@ -66,6 +68,7 @@ export const DEFAULT_LAYOUTS: Record<Breakpoint, Item[]> = {
     it('funnel', 0, 40, 3, 7), it('cron', 3, 40, 3, 4), it('stories', 3, 44, 3, 3),
     it('discounts', 0, 47, 2, 5), it('story-health', 2, 47, 2, 5), it('email', 4, 47, 2, 5),
     it('print', 0, 52, 2, 4), it('countdown', 2, 52, 2, 4), it('links', 4, 52, 2, 4),
+    it('search', 0, 56, 6, 13),
   ],
   // The desk phone: what it showed before, plus cron health. The rest can be added.
   phone: [

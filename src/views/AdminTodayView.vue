@@ -313,6 +313,38 @@
                 </div>
                 <p v-if="d('print').environment === 'sandbox'" class="foot amber">Lulu sandbox — test orders only</p>
               </template>
+
+              <!-- 20. Google search -->
+              <template v-else-if="item.i === 'search'">
+                <p v-if="d('search').empty" class="body muted">{{ d('search').message }}</p>
+                <template v-else>
+                  <div class="quad">
+                    <div v-for="m in searchMetrics" :key="m.key">
+                      <p class="mid">{{ m.value }}</p>
+                      <p class="sub">{{ m.label }}</p>
+                      <p class="sub change">{{ m.change }}</p>
+                    </div>
+                  </div>
+                  <SearchClicksChart :points="d('search').daily" />
+                  <div class="split mt">
+                    <div>
+                      <p class="label">Top searches</p>
+                      <ul class="rows">
+                        <li v-for="q in d('search').topQueries" :key="q.query" class="row2"><span class="ellipsis">{{ q.query }}</span><span class="num">{{ q.clicks }}</span></li>
+                        <li v-if="!d('search').topQueries.length" class="row2 muted">None yet</li>
+                      </ul>
+                    </div>
+                    <div>
+                      <p class="label">Top pages</p>
+                      <ul class="rows">
+                        <li v-for="p in d('search').topPages" :key="p.path" class="row2"><span class="ellipsis">{{ p.path }}</span><span class="num">{{ p.clicks }}</span></li>
+                        <li v-if="!d('search').topPages.length" class="row2 muted">None yet</li>
+                      </ul>
+                    </div>
+                  </div>
+                  <p class="foot tight">Data up to {{ longDay(d('search').dataUpTo) }} · Google lags 2–3 days · vs the 28 days before</p>
+                </template>
+              </template>
             </div>
             <p v-if="srcOf(item.i)?.error && dataOf(item.i)" class="foot amber tight">Couldn't refresh — showing the last numbers</p>
           </section>
@@ -335,6 +367,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { GridLayout, GridItem } from 'grid-layout-plus'
 import { supabase } from '../lib/supabase'
 import RevenueChart from '../components/dashboard/RevenueChart.vue'
+import SearchClicksChart from '../components/dashboard/SearchClicksChart.vue'
 import {
   COLS, WIDGETS, WIDGET_BY_ID, DEFAULT_LAYOUTS, DEFAULT_LINKS,
   type Breakpoint, type Item, type Link,
@@ -650,6 +683,26 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const barWidth = (v: number, max: number) => `${max > 0 ? Math.max(2, (v / max) * 100) : 0}%`
 
 const isStale = computed(() => !!todayAt.value && now.value - new Date(todayAt.value).getTime() > STALE_MS)
+// Google search: four figures with their change on the previous 28 days.
+// Position is "lower is better", so its arrow reads the other way round.
+const searchMetrics = computed(() => {
+  const s = d('search')
+  if (!s?.current) return []
+  const ch = (v: number | null, lowerIsBetter = false) => {
+    if (v === null || v === undefined) return 'new'
+    if (v === 0) return 'no change'
+    const better = lowerIsBetter ? v < 0 : v > 0
+    return `${v > 0 ? '▲' : '▼'} ${Math.abs(v)}% ${better ? 'better' : 'worse'}`
+  }
+  return [
+    { key: 'clicks', label: 'clicks', value: s.current.clicks.toLocaleString('en-GB'), change: ch(s.change.clicks) },
+    { key: 'impr', label: 'impressions', value: s.current.impressions.toLocaleString('en-GB'), change: ch(s.change.impressions) },
+    { key: 'ctr', label: 'click rate', value: `${s.current.ctr}%`, change: ch(s.change.ctr) },
+    { key: 'pos', label: 'avg position', value: String(s.current.position), change: ch(s.change.position, true) },
+  ]
+})
+const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long' })
+
 const cronRed = computed(() => !!d('cron')?.jobs?.some((j: any) => j.status === 'red'))
 
 const monthChange = computed(() => {
@@ -950,6 +1003,9 @@ onUnmounted(() => {
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pair.bottom { align-items: end; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+.quad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+.sub.change { font-size: 13px; font-weight: 400; margin-top: 2px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .trio .sub { font-size: 15px; }
 
 .change { font-size: 20px; font-weight: 700; vertical-align: middle; margin-left: 6px; }

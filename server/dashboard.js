@@ -12,6 +12,7 @@
  *      slow  (charts, funnel, lifetime)      at most once every 15 minutes
  *      tasks                                 every 2 minutes, or after an edit
  *      outside services (PostHog, Resend, Lulu, Stripe refunds) every 15–30 min
+ *      Google search (Search Console)        every 6 hours (server/gsc.js)
  *    However many tabs are open, the database sees one call per layer per
  *    interval at most.
  *  - A failed build keeps the last good numbers (marked stale) and is not
@@ -29,6 +30,7 @@
  */
 
 const { MAX_ATTEMPTS } = require('./giftDelivery')
+const { makeGsc } = require('./gsc')
 
 const MIN = 60 * 1000
 const DB_MS = 8000
@@ -55,11 +57,15 @@ const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0)
 const notConnected = (message) => ({ connected: false, message })
 const ukYmd = (d) => d.toLocaleDateString('en-CA', { timeZone: TZ })
 
-/** Replaces token-like or id-like path segments, so no link token is ever shown. */
+/**
+ * Replaces token-like or id-like path segments, so no link token is ever shown.
+ * A long segment counts as a token only if it has a capital, digit or "_":
+ * random tokens almost always do, readable slugs (lowercase-and-hyphens) don't.
+ */
 function cleanPath(path) {
   const p = String(path || '/').split(/[?#]/)[0] || '/'
   return p.split('/').map((seg) =>
-    /^[0-9a-f-]{16,}$/i.test(seg) || /^[A-Za-z0-9_-]{20,}$/.test(seg) || /\d{5,}/.test(seg) ? ':id' : seg,
+    /^[0-9a-f-]{16,}$/i.test(seg) || (/^[A-Za-z0-9_-]{20,}$/.test(seg) && /[A-Z0-9_]/.test(seg)) || /\d{5,}/.test(seg) ? ':id' : seg,
   ).join('/') || '/'
 }
 
@@ -424,6 +430,7 @@ const COLS = { desktop: 12, tablet: 6, phone: 1 }
 const WIDGET_IDS = new Set([
   'today', 'month', 'conversion', 'gifts', 'stories', 'tasks', 'recent', 'revenue', 'product-mix', 'funnel',
   'story-health', 'next-gifts', 'cron', 'discounts', 'countdown', 'links', 'traffic', 'email', 'print', 'lifetime',
+  'search',
 ])
 
 function cleanLayout(bp, layout) {
@@ -516,13 +523,15 @@ function mountDashboard(app, deps) {
     email:   layer('email', 30 * MIN, outside.email),
     print:   layer('print', 30 * MIN, outside.print),
     refunds: layer('refunds', 30 * MIN, outside.refunds),
+    // Search Console: its own slow layer, 5 Google calls every 6 hours.
+    search:  layer('search', 6 * 60 * MIN, makeGsc({ env })),
   }
 
   // Which layer each widget's data comes from.
   const FROM = {
     today: 'fast', 'next-gifts': 'fast', cron: 'fast',
     revenue: 'slow', 'product-mix': 'slow', funnel: 'slow', 'story-health': 'slow', lifetime: 'slow', discounts: 'slow',
-    tasks: 'tasks', traffic: 'traffic', email: 'email', print: 'print',
+    tasks: 'tasks', traffic: 'traffic', email: 'email', print: 'print', search: 'search',
   }
 
   app.get('/admin/api/dashboard/summary', async (req, res) => {
