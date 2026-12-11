@@ -1,19 +1,11 @@
 {
   "/": {
     "published": "2026-04-08",
-    "modified": "2026-11-25"
+    "modified": "2026-12-09"
   },
   "/account": {
     "published": "2026-06-01",
     "modified": "2026-12-08"
-  },
-  "/admin/crm": {
-    "published": "2026-11-11",
-    "modified": "2026-12-01"
-  },
-  "/admin/outreach": {
-    "published": "2026-12-01",
-    "modified": "2026-12-01"
   },
   "/anniversary-gift-ideas": {
     "published": "2026-06-08",
@@ -113,7 +105,7 @@
   },
   "/gift": {
     "published": "2026-05-28",
-    "modified": "2026-12-08"
+    "modified": "2026-12-11"
   },
   "/gifts-for-parents-who-have-everything": {
     "published": "2026-06-08",
@@ -205,7 +197,7 @@
   },
   "/pricing": {
     "published": "2026-05-06",
-    "modified": "2026-10-28"
+    "modified": "2026-12-09"
   },
   "/privacy": {
     "published": "2026-04-08",

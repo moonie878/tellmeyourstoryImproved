@@ -102,6 +102,9 @@ const PAGE_SEO: Record<string, SeoInput> = {
  * Adjust to match your real route paths.
  */
 const NOINDEX_PREFIXES = [
+  // Private. Also keeps any admin route out of the sitemap even if its route
+  // record forgets requiresAuth / prerender: false.
+  '/admin',
   '/dashboard',
   '/account',
   '/login',

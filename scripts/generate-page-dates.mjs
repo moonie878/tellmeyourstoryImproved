@@ -33,6 +33,9 @@ function routesWithViews(source) {
   for (const m of source.matchAll(re)) {
     const [, routePath, view] = m
     if (routePath.includes(':')) continue
+    // Admin pages are private: this JSON ships in the public JS bundle and
+    // feeds the sitemap, so they must never appear in it.
+    if (routePath === '/admin' || routePath.startsWith('/admin/')) continue
     // Guard against a redirect record swallowing the next route's import.
     const between = m[0]
     if (/redirect:/.test(between)) continue
