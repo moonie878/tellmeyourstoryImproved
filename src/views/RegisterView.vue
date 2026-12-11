@@ -25,6 +25,7 @@
           </div>
           <p class="text-lg font-bold text-[#7C5C3B]">{{ selectedPlan.price }}</p>
         </div>
+        <p v-if="planKey === 'bundle'" class="mt-2 text-xs text-[#5C534E]">{{ PRINT_DELIVERY_NOTE }}</p>
         <button
           @click="clearPlan"
           class="mt-2 text-xs text-stone-400 hover:text-stone-600 hover:underline"
@@ -220,6 +221,7 @@ import { track } from '../lib/analytics'
 import { getCurrentUtmData } from '../lib/utm'
 import { useRoute, useRouter } from 'vue-router'
 import { isValidStoryType, savePendingStoryType } from '../lib/pendingStoryTypes'
+import { PRINT_DELIVERY_NOTE } from '../lib/printPricing'
 
 const email = ref('')
 const password = ref('')
@@ -258,6 +260,9 @@ const PLANS: Record<string, { name: string; price: string; desc: string }> = {
   tier2: { name: 'Book + Photos',    price: '£7.99',  desc: 'Photos, cover image & premium design' },
   tier3: { name: 'All Stories',       price: '£11.99', desc: 'Unlimited stories & story types' },
   tier4: { name: 'Premium Keepsake', price: '£17.99', desc: 'Everything — video, print layouts & more' },
+  // /pricing and the homepage send signed-out visitors here with ?plan=bundle.
+  // Without this entry the plan was dropped and they got a free account.
+  bundle: { name: 'The Keepsake', price: '£79', desc: 'Every question, photos, and a printed hardback posted to you' },
 }
 
 // Reactive, so "Start free instead" actually clears it.

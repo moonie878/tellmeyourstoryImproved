@@ -102,9 +102,13 @@ async function addToResendContacts(email, firstName = '') {
 }
 
 // ─── Gift products config ─────────────────────────────────────────────────────
+// The two single-story gifts unlock one story, chosen by the recipient when
+// they redeem (GIFT_STORY_TYPES). Their storyType 'dad' is only what gets
+// stored on the gift row; it used to decide the story too, so every £3.99 and
+// £7.99 gift unlocked Dad's story whoever it was for.
 const GIFT_PRODUCTS = {
   'single-story': {
-    label:      "Dad's Story — Keepsake Book",
+    label:      'Keepsake Book — one story of their choice',
     description: 'PDF keepsake export for one story',
     accessType:  'story',
     variant:     'text_only',
@@ -112,7 +116,7 @@ const GIFT_PRODUCTS = {
     amount:      399,
   },
   'single-story-images': {
-    label:      "Dad's Story — Story + Photos",
+    label:      'Story + Photos — one story of their choice',
     description: 'PDF keepsake with photos for one story',
     accessType:  'export',
     variant:     'with_images',
@@ -147,6 +151,14 @@ const GIFT_PRODUCTS = {
     amount:      7900,
   },
 }
+
+// The stories a recipient can pick when redeeming (src/data/storyTypes.ts).
+const GIFT_STORY_TYPES = ['mum', 'dad', 'grandma', 'grandad', 'life', 'couple', 'child_story']
+
+// Gift rows store 'all' (£11.99) and 'premium' (£17.99, £79) as their variant.
+// The editor and the storyteller page only recognise the paid-plan variants,
+// so redemption saves the matching paid variant instead.
+const GIFT_EXPORT_VARIANT = { all: 'text_only', premium: 'with_images' }
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
 app.set('trust proxy', 1)
@@ -1853,7 +1865,8 @@ async function ownerHasPaidAccess(userId, storyType) {
   const rows = data || []
   const all = rows.some((r) => r.access_type === 'story' && r.story_type === 'all')
   const story = all || rows.some((r) => r.access_type === 'story' && r.story_type === storyType)
-  const exp = rows.some((r) => r.access_type === 'export' && (r.variant === 'text_only' || r.variant === 'with_images'))
+  // 'all' and 'premium' are what gifts redeemed before December 2026 saved.
+  const exp = rows.some((r) => r.access_type === 'export' && ['text_only', 'with_images', 'all', 'premium'].includes(r.variant))
   return story && exp
 }
 
@@ -2892,7 +2905,10 @@ app.get('/gift/:token', async (req, res) => {
 
 app.post('/redeem-gift', async (req, res) => {
   try {
-    const { token } = req.body
+    const { token, storyType: chosenType } = req.body
+    if (chosenType !== undefined && !GIFT_STORY_TYPES.includes(chosenType)) {
+      return res.status(400).json({ error: 'Please choose whose story it is' })
+    }
 
     // Who is redeeming comes from their login token, not from the request body
     // (previously any userId could be sent, and access granted to that account).
@@ -2926,10 +2942,17 @@ app.post('/redeem-gift', async (req, res) => {
     // printed book however much the giver spent. `variant` also had
     // gift.story_type copied into it, which is what created the story/dad/dad
     // row in user_access.
+    //
+    // December 2026: a single-story gift unlocks the story the recipient
+    // chose, not the 'dad' stored on the gift (that is kept only as the
+    // fallback for a page that loaded before this change). 'all' and
+    // 'premium' are saved as the paid variants the editor recognises.
+    const storyType = gift.story_type === 'all' ? 'all' : (chosenType || gift.story_type)
+    const exportVariant = GIFT_EXPORT_VARIANT[gift.variant] || gift.variant
     const accessRows = [
-      { user_id: userId, access_type: 'story',  story_type: gift.story_type },
-      { user_id: userId, access_type: 'export', story_type: gift.story_type, variant: gift.variant },
-      { user_id: userId, access_type: 'print',  variant: gift.variant === 'with_images' ? 'premium' : 'standard' },
+      { user_id: userId, access_type: 'story',  story_type: storyType },
+      { user_id: userId, access_type: 'export', story_type: storyType, variant: exportVariant },
+      { user_id: userId, access_type: 'print',  variant: exportVariant === 'with_images' ? 'premium' : 'standard' },
     ]
 
     const { error: accessError } = await supabaseAdmin
@@ -2968,7 +2991,7 @@ app.post('/redeem-gift', async (req, res) => {
       // After successful redemption
 await addToResendContacts(gift.recipient_email, gift.recipient_name)
 
-    res.json({ success: true, storyType: gift.story_type })
+    res.json({ success: true, storyType, productKey: gift.product_key })
   } catch (err) {
     console.error('Gift redemption error:', err)
     res.status(500).json({ error: 'Redemption failed' })

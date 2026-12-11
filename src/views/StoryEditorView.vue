@@ -403,6 +403,7 @@ import { useStoryExport } from '../composables/useStoryExport'
 import StoryQuestionCard from '../components/story/StoryQuestionCard.vue'
 import StoryMapSidebar from '../components/story/StoryMapSidebar.vue'
 import { useStoryAccess } from '../composables/useStoryAccess'
+import { isImageExportVariant, isPaidExportVariant } from '../lib/accessVariants'
 import { useStoryCheckout } from '../composables/useStoryCheckout'
 import { useStoryImages } from '../composables/useStoryImages'
 import { useStoryProgress } from '../composables/useStoryProgress'
@@ -976,8 +977,8 @@ async function loadUserAccess() {
 
   hasAllStoriesAccess.value = !!data?.some((item) => item.access_type === 'story' && item.story_type === 'all')
   hasCurrentStoryAccess.value = hasAllStoriesAccess.value || !!data?.some((item) => item.access_type === 'story' && item.story_type === storyType)
-  hasImageExportAccess.value = !!data?.some((item) => item.access_type === 'export' && item.variant === 'with_images')
-  const hasExportAccess = !!data?.some((item) => item.access_type === 'export' && (item.variant === 'text_only' || item.variant === 'with_images'))
+  hasImageExportAccess.value = !!data?.some((item) => item.access_type === 'export' && isImageExportVariant(item.variant))
+  const hasExportAccess = !!data?.some((item) => item.access_type === 'export' && isPaidExportVariant(item.variant))
   isPaidUser.value = hasCurrentStoryAccess.value && hasExportAccess
 }
 

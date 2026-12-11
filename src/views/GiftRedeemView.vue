@@ -23,10 +23,13 @@
         <p class="text-5xl">🎉</p>
         <h1 class="mt-4 font-display text-2xl font-bold text-stone-900">Gift redeemed!</h1>
         <p class="mt-3 text-sm leading-6 text-stone-600">
-          Your access has been unlocked. Head to the dashboard to start capturing your story.
+          Your access has been unlocked. There's nothing to pay, now or later.
         </p>
-        <router-link to="/dashboard" class="mt-6 inline-block rounded-full bg-[#7C5C3B] px-6 py-3 text-sm font-medium text-white transition hover:opacity-90">
-          Start your story →
+        <p v-if="redeemedProduct === 'keepsake'" class="mt-2 text-sm leading-6 text-stone-600">
+          Your printed hardback is included too. Order it from your dashboard when the story's ready.
+        </p>
+        <router-link :to="startLink" class="mt-6 inline-block rounded-full bg-[#7C5C3B] px-6 py-3 text-sm font-medium text-white transition hover:opacity-90">
+          {{ startLabel }} →
         </router-link>
       </div>
 
@@ -65,9 +68,32 @@
 
           <div v-else>
             <p class="text-center text-sm text-stone-600 mb-4">Signed in as <strong>{{ user.email }}</strong></p>
+
+            <!-- Whose story. For the two single-story gifts this decides which
+                 story the gift unlocks; for the others, which story opens first. -->
+            <fieldset class="mb-5">
+              <legend class="w-full text-center text-sm font-semibold text-stone-800">
+                {{ singleStory ? 'Whose story is this gift for?' : 'Whose story will you start with?' }}
+              </legend>
+              <p class="mt-1 text-center text-xs text-stone-500">
+                {{ singleStory ? 'This gift unlocks one story.' : 'You can add more stories later.' }}
+              </p>
+              <div class="mt-3 grid grid-cols-2 gap-2">
+                <label
+                  v-for="opt in STORY_CHOICES"
+                  :key="opt.id"
+                  class="cursor-pointer rounded-2xl border px-3 py-3 text-center text-sm font-medium transition"
+                  :class="choice === opt.id ? 'border-[#7C5C3B] bg-[#F5F0E8] text-[#5C3F22]' : 'border-stone-200 text-stone-700 hover:border-stone-300'"
+                >
+                  <input v-model="choice" type="radio" name="whose-story" :value="opt.id" class="sr-only" />
+                  {{ opt.label }}
+                </label>
+              </div>
+            </fieldset>
+
             <button
               @click="redeemGift"
-              :disabled="redeeming"
+              :disabled="redeeming || !choice"
               class="w-full rounded-full bg-[#7C5C3B] py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
             >
               {{ redeeming ? 'Redeeming…' : 'Redeem your gift →' }}
@@ -85,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '../lib/supabase'
 
@@ -101,6 +127,23 @@ const error     = ref('')
 const redeemError = ref('')
 const gift      = ref<any>(null)
 const user      = ref<any>(null)
+
+// Nan's questions are the 'grandma' story; "My own" and "Someone else" are
+// both a life story, whose first screen asks whose it is.
+const STORY_CHOICES = [
+  { id: 'mum',     label: 'Mum',          type: 'mum',     start: "Start Mum's story" },
+  { id: 'dad',     label: 'Dad',          type: 'dad',     start: "Start Dad's story" },
+  { id: 'nan',     label: 'Nan',          type: 'grandma', start: "Start Nan's story" },
+  { id: 'grandad', label: 'Grandad',      type: 'grandad', start: "Start Grandad's story" },
+  { id: 'own',     label: 'My own',       type: 'life',    start: 'Start your story' },
+  { id: 'other',   label: 'Someone else', type: 'life',    start: 'Start their story' },
+]
+const choice = ref('')
+const chosen = computed(() => STORY_CHOICES.find((c) => c.id === choice.value))
+const singleStory = computed(() => ['single-story', 'single-story-images'].includes(gift.value?.productKey))
+const redeemedProduct = ref('')
+const startLink = computed(() => (chosen.value ? `/dashboard?type=${chosen.value.type}` : '/dashboard'))
+const startLabel = computed(() => chosen.value?.start || 'Start your story')
 
 onMounted(async () => {
   // Check auth state
@@ -127,7 +170,7 @@ onMounted(async () => {
 })
 
 async function redeemGift() {
-  if (!user.value) return
+  if (!user.value || !chosen.value) return
   redeeming.value = true
   redeemError.value = ''
 
@@ -145,12 +188,13 @@ async function redeemGift() {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, storyType: chosen.value?.type }),
     })
 
     const data = await response.json()
 
     if (data.success) {
+      redeemedProduct.value = gift.value?.productKey || ''
       gift.value = null
       redeemed.value = true
     } else {

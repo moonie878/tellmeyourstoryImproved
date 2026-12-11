@@ -1,9 +1,10 @@
 import { computed, type Ref } from 'vue'
+import { isImageExportVariant, isTextExportVariant } from '../lib/accessVariants'
 
 export interface UserAccessItem {
   access_type: 'story' | 'export'
   story_type?: string
-  variant?: 'text_only' | 'with_images'
+  variant?: string
 }
 
 export function usePremium(userAccess: Ref<UserAccessItem[]>) {
@@ -28,7 +29,7 @@ export function usePremium(userAccess: Ref<UserAccessItem[]>) {
     userAccess.value.some(
       (item) =>
         item.access_type === 'export' &&
-        item.variant === 'with_images'
+        isImageExportVariant(item.variant)
     )
   )
 
@@ -36,7 +37,7 @@ export function usePremium(userAccess: Ref<UserAccessItem[]>) {
     userAccess.value.some(
       (item) =>
         item.access_type === 'export' &&
-        item.variant === 'text_only'
+        isTextExportVariant(item.variant)
     )
   )
 

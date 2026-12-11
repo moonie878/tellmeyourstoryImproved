@@ -481,6 +481,7 @@ import type { TributeMusicTrack, TributeTransition, TributeSlideDuration, Tribut
 import { supabase } from '../lib/supabase'
 import { track } from '../lib/analytics'
 import { useSeo } from '../composables/useSeo'
+import { isImageExportVariant } from '../lib/accessVariants'
 import { faqPageSchema, type Faq } from '../lib/seoSchema'
 
 // Shown on the page AND used for FAQPage schema — one array, so the schema can
@@ -733,7 +734,7 @@ onMounted(async () => {
     const { data } = await supabase.from('user_access').select('*').eq('user_id', user.id)
     if (data) {
       const hasAllStories  = data.some((i) => i.access_type === 'story' && i.story_type === 'all')
-      const hasImageExport = data.some((i) => i.access_type === 'export' && i.variant === 'with_images')
+      const hasImageExport = data.some((i) => i.access_type === 'export' && isImageExportVariant(i.variant))
       isTier4.value = hasAllStories && hasImageExport
     }
   }
