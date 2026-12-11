@@ -41,6 +41,12 @@ export interface BindingConfig {
 // price below. If shipping cost or pricing model changes, update here.
 export const UK_SHIPPING_COST = 4.99
 
+// Print orders go to Lulu with country_code 'GB' (PrintOrderModal.vue), and the
+// Keepsake's hardback is redeemed the same way. Shown on pricing, in the
+// pricing FAQ and wherever the Keepsake can be bought, so nobody outside the
+// UK pays for a book we can't send.
+export const PRINT_DELIVERY_NOTE = 'Printed books are delivered to UK addresses only.'
+
 export const BINDING_CONFIGS: BindingConfig[] = [
   {
     id: 'softcover',

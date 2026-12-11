@@ -4,10 +4,10 @@
     <!-- Hero -->
     <section class="bg-[#1C1917] px-5 py-16 sm:px-8 sm:py-20">
       <div class="mx-auto max-w-3xl text-center">
-        <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">"Tell Me Your Story" journals</p>
+        <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">For Mum, Dad, Nan or Grandad</p>
         <h1 class="mt-4 font-display text-3xl font-bold leading-tight text-white sm:text-4xl md:text-5xl">
-          Love the idea of a "Tell Me Your Story" journal?<br>
-          <em class="text-[#C4A882] italic">Here's the version that keeps their voice.</em>
+          The Tell Me Your Story book{{ ' ' }}<br class="hidden sm:inline">
+          <em class="text-[#C4A882] italic">that plays their voice</em>
         </h1>
         <p class="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#A8A29E]">
           Guided journals like "Mum, Tell Me Your Story" or "Grandad, Tell Me Your Story" are a lovely gift.
@@ -22,6 +22,7 @@
             See an example story
           </router-link>
         </div>
+        <p class="mt-5 text-xs text-[#9C7C5C]">5 questions free, no card · Printed book from {{ printFrom }} including UK delivery</p>
       </div>
     </section>
 
@@ -102,16 +103,20 @@
         <p class="mx-auto mt-3 max-w-xl text-sm leading-7 text-stone-500">
           Each has its own set of questions, like the different journal editions — and the first 5 are free.
         </p>
-        <div class="mt-8 flex flex-wrap justify-center gap-2" role="group" aria-label="Choose whose story to start">
-          <router-link
-            v-for="option in storyOptions"
-            :key="option.type"
-            :to="`/register?type=${option.type}`"
-            class="story-chip"
-          >
-            {{ option.label }}
-          </router-link>
+        <div class="mt-8 grid gap-3 text-left sm:grid-cols-2">
+          <div v-for="option in editions" :key="option.type" class="rounded-2xl border border-stone-200 bg-white p-5">
+            <p class="font-display text-lg font-bold text-stone-900">{{ option.title }}</p>
+            <p class="mt-1 text-sm leading-6 text-stone-500">{{ option.desc }}</p>
+            <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <router-link :to="`/register?type=${option.type}`" class="story-chip">Start {{ option.label }}'s story free</router-link>
+              <router-link :to="option.guide" class="text-sm font-medium text-[#7C5C3B] underline underline-offset-2">See the questions</router-link>
+            </div>
+          </div>
         </div>
+        <p class="mt-5 text-sm text-stone-500">
+          Someone else?
+          <router-link to="/register?type=life" class="font-medium text-[#7C5C3B] underline underline-offset-2">Start a life story for anyone</router-link>
+        </p>
       </div>
     </section>
 
@@ -135,7 +140,11 @@
     <section class="px-5 py-12 sm:px-8">
       <div class="mx-auto max-w-3xl">
         <p class="mb-6 text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Related reading</p>
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <router-link to="/keepsake-book" class="group rounded-2xl border border-stone-200 p-4 transition hover:border-[#7C5C3B]">
+            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">The printed keepsake book</p>
+            <p class="mt-1 text-xs text-stone-500">What the finished book looks like</p>
+          </router-link>
           <router-link to="/best-memory-book-apps-uk" class="group rounded-2xl border border-stone-200 p-4 transition hover:border-[#7C5C3B]">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Best memory book apps (UK)</p>
             <p class="mt-1 text-xs text-stone-500">Five options compared honestly</p>
@@ -172,18 +181,19 @@
 
 <script setup lang="ts">
 import { useSeo } from '../composables/useSeo'
-import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
+import { PRINTED_BOOK_FROM_PRICE, PRINT_DELIVERY_NOTE } from '../lib/printPricing'
 import ComparisonLinks from '../components/seo/ComparisonLinks.vue'
 
 const printFrom = `£${PRINTED_BOOK_FROM_PRICE.toFixed(2)}`
 
 // `type` must match an id in src/data/storyTypes.ts (unknown ids are ignored).
-const storyOptions = [
-  { type: 'mum', label: 'Mum' },
-  { type: 'dad', label: 'Dad' },
-  { type: 'grandma', label: 'Nan' },
-  { type: 'grandad', label: 'Grandad' },
-  { type: 'life', label: 'Someone else' },
+// Search Console (Dec 2026): people search "nan tell me your story book",
+// "dad tell your story book" and so on, so each edition gets its own card.
+const editions = [
+  { type: 'mum', label: 'Mum', title: 'Mum, tell me your story', guide: '/questions-to-ask-your-mum', desc: 'Questions written for her: childhood, growing up, love, work and family.' },
+  { type: 'dad', label: 'Dad', title: 'Dad, tell me your story', guide: '/questions-to-ask-your-dad', desc: 'Questions written for him: childhood, growing up, work, family and what he has learned.' },
+  { type: 'grandma', label: 'Nan', title: 'Nan, tell me your story', guide: '/questions-to-ask-your-grandma', desc: 'A generation further back: the world she grew up in and the family she raised.' },
+  { type: 'grandad', label: 'Grandad', title: 'Grandad, tell me your story', guide: '/questions-to-ask-your-grandad', desc: 'A generation further back: where he grew up, his working life and his family.' },
 ]
 
 const comparison = [
@@ -193,6 +203,7 @@ const comparison = [
   { feature: 'Photos',               journal: 'Some have space to stick them in',      us: 'Add photos to any answer' },
   { feature: 'Copies',               journal: 'One — the journal itself',              us: 'Share a link with family; order as many printed copies as you like' },
   { feature: 'If it gets lost',      journal: 'The only copy is gone',                 us: 'Saved in your online account' },
+  { feature: 'Getting it to them',   journal: 'Post it or hand it over',               us: 'Send them a link by WhatsApp, text or email; no account or password, and they can get one question a week by email' },
   { feature: 'Cost',                 journal: 'Usually the cheapest option',           us: `5 questions free; one-time from £3.99; print from ${printFrom} including UK delivery` },
 ]
 
@@ -231,11 +242,15 @@ const faqs = [
     q: 'How much does it cost compared with a journal?',
     a: `A paper journal is usually the cheapest option. Tell Me Your Story lets you answer 5 questions free, then pay once from £3.99. A printed book starts at ${printFrom} including UK delivery.`,
   },
+  {
+    q: 'Is the Tell Me Your Story book a real printed book?',
+    a: `Yes, when you want it to be. Once there are enough answers, you can order a printed softcover from ${printFrom} including UK delivery, with hardcover options, and every recorded story has a QR code beside it that plays their voice. ${PRINT_DELIVERY_NOTE}`,
+  },
 ]
 
 useSeo({
-  title: '"Tell Me Your Story" Journal Alternative — With Their Voice',
-  description: 'Like the guided journals, but they can type or speak — and a QR code in the printed book plays their voice. Mum, Dad, Nan and Grandad editions. Try free.',
+  title: 'Tell Me Your Story Book for Mum, Dad or Nan, in Their Voice',
+  description: `Like the guided journals, but Mum can speak her answers. Printed book from £${PRINTED_BOOK_FROM_PRICE} with a QR code that plays her voice. 5 questions free, no card.`,
   schema: {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',

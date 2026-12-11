@@ -109,7 +109,7 @@ export const GUIDE_GROUPS: GuideGroup[] = [
       { to: '/storykeeper-review', title: 'StoryKeeper review', summary: 'What £79 or £99 gets you, and who it suits.' },
       { to: '/tell-me-your-story-vs-yourstory', title: 'Tell Me Your Story vs YourStory', summary: 'Two UK services compared on voice, price, questions and gifts.' },
       { to: '/storykeeper-vs-storyworth', title: 'StoryKeeper vs Storyworth', summary: 'One-time versus annual, side by side.' },
-      { to: '/tell-me-your-story-journal-alternative', title: '"Tell Me Your Story" journals', summary: 'Paper guided journals compared with a version that keeps their voice.' },
+      { to: '/tell-me-your-story-journal-alternative', title: 'Tell Me Your Story book or journal?', summary: 'Paper guided journals compared with the book that plays their voice.' },
       { to: '/memory-book-vs-memory-box', title: 'Memory book vs memory box', summary: 'Which keeps the stories better — and when to have both.' },
     ],
   },

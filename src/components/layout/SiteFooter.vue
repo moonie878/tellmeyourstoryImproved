@@ -126,7 +126,7 @@ const columns = [
       { to: '/storykeeper-vs-storyworth', label: 'StoryKeeper vs Storyworth' },
       { to: '/remento-review', label: 'Remento review' },
       { to: '/storyworth-vs-remento', label: 'Storyworth vs Remento' },
-      { to: '/tell-me-your-story-journal-alternative', label: '"Tell Me Your Story" journals' },
+      { to: '/tell-me-your-story-journal-alternative', label: 'Tell Me Your Story book or journal?' },
     ],
   },
   {

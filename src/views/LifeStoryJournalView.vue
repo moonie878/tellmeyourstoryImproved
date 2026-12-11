@@ -215,7 +215,11 @@
     <section class="px-5 py-12 sm:px-8">
       <div class="mx-auto max-w-3xl">
         <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C] mb-6">Related reading</p>
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <router-link to="/tell-me-your-story-journal-alternative" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
+            <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">Tell Me Your Story book</p>
+            <p class="mt-1 text-xs text-stone-500">Compared with the paper journals</p>
+          </router-link>
           <router-link to="/life-story-questions" class="rounded-2xl border border-stone-200 p-4 hover:border-[#7C5C3B] transition group">
             <p class="text-sm font-semibold text-stone-900 group-hover:text-[#7C5C3B]">150 Life Story Questions</p>
             <p class="mt-1 text-xs text-stone-500">The full free list, by chapter</p>

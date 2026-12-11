@@ -94,6 +94,9 @@
   excerpt=" Dad was the quiet authority and Mum was the engine. He didn't say much, but when he did, that was final. Mum ran everything, the house, the money, the school letters, the arguments between my brother"
 />
 
+    <!-- 1a-ii. For people searching for the fill-in journals -->
+    <JournalSearchBand />
+
         <!-- ═══════════════════════════════════════ -->
     <!-- 1b. WHY YOU'D WANT ONE                  -->
     <!-- ═══════════════════════════════════════ -->
@@ -650,6 +653,7 @@ import PricingTable from '../components/pricing/PricingTable.vue'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import { PRINT_CUTOFF_LABEL, canStillOrderPrint, isChristmasSeason } from '../lib/christmas'
 import ListenDemo from '../components/ListenDemo.vue'
+import JournalSearchBand from '../components/home/JournalSearchBand.vue'
 import ChristmasScheduleBand from '../components/ChristmasScheduleBand.vue'
 
 import { ref, computed, onMounted, onUnmounted } from 'vue'
@@ -824,9 +828,9 @@ const guides = [
 ]
 
 useSeo({
-  title: 'Memory Book That Plays Their Voice | Tell Me Your Story UK',
+  title: 'Tell Me Your Story Book — The One That Plays Their Voice',
   description:
-    'A memory book with their voice inside. Answer guided questions by speaking or typing, then print a book with QR codes that play each story. No subscription.',
+    'Like a fill-in journal, but they can talk instead of write. Their answers become a printed book with a QR code that plays their voice. Start free.',
   // canonical omitted on purpose: defaults to https://tellmeyourstory.uk/
   // Organization + WebSite schema live in index.html (sitewide).
   schema: {

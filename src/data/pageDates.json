@@ -1,7 +1,7 @@
 {
   "/": {
     "published": "2026-04-08",
-    "modified": "2026-12-09"
+    "modified": "2026-12-11"
   },
   "/account": {
     "published": "2026-06-01",
@@ -133,7 +133,7 @@
   },
   "/keepsake-book": {
     "published": "2026-06-08",
-    "modified": "2026-12-01"
+    "modified": "2026-12-11"
   },
   "/legacy-letter-to-children": {
     "published": "2026-06-14",
@@ -145,11 +145,11 @@
   },
   "/life-story-journal": {
     "published": "2026-06-10",
-    "modified": "2026-10-03"
+    "modified": "2026-12-11"
   },
   "/life-story-questions": {
     "published": "2026-06-08",
-    "modified": "2026-10-03"
+    "modified": "2026-12-11"
   },
   "/life-story-video": {
     "published": "2026-06-03",
@@ -197,7 +197,7 @@
   },
   "/pricing": {
     "published": "2026-05-06",
-    "modified": "2026-12-09"
+    "modified": "2026-12-11"
   },
   "/privacy": {
     "published": "2026-04-08",
@@ -205,7 +205,7 @@
   },
   "/questions-about-childhood": {
     "published": "2026-06-11",
-    "modified": "2026-12-01"
+    "modified": "2026-12-11"
   },
   "/questions-about-family-history": {
     "published": "2026-06-15",
@@ -217,11 +217,11 @@
   },
   "/questions-to-ask-elderly-parents": {
     "published": "2026-06-08",
-    "modified": "2026-12-01"
+    "modified": "2026-12-11"
   },
   "/questions-to-ask-your-dad": {
     "published": "2026-06-11",
-    "modified": "2026-10-04"
+    "modified": "2026-12-11"
   },
   "/questions-to-ask-your-grandad": {
     "published": "2026-06-08",
@@ -281,7 +281,7 @@
   },
   "/tell-me-your-story-journal-alternative": {
     "published": "2026-09-18",
-    "modified": "2026-10-21"
+    "modified": "2026-12-11"
   },
   "/tell-me-your-story-vs-yourstory": {
     "published": "2026-12-08",
@@ -297,7 +297,7 @@
   },
   "/unique-gift-for-elderly-parents": {
     "published": "2026-06-03",
-    "modified": "2026-10-21"
+    "modified": "2026-12-11"
   },
   "/what-is-a-life-story-book": {
     "published": "2026-06-10",
