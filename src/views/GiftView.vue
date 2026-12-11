@@ -67,6 +67,42 @@
               Give them the gift of<br/>
               <em class="italic text-[#C4A882]">telling their story</em>
             </h1>
+
+            <!--
+              First screen on a phone. Before this, a 390px screen showed only the
+              heading and the intro: no price and no button until well below the
+              fold (PostHog, Nov 2026: 0% of mobile /gift landings clicked a CTA).
+              Prices come from the same data as the cards, so they always match
+              what checkout charges. The full list stays in the cards below.
+            -->
+            <div class="mx-auto mt-6 max-w-sm text-left md:mx-0">
+              <ul class="divide-y divide-[#3C3430] rounded-2xl border border-[#3C3430] bg-[#2C2420]">
+                <li class="flex items-baseline justify-between gap-3 px-4 py-3">
+                  <span class="text-sm text-[#E8DDD0]">The Keepsake · printed hardback</span>
+                  <span class="whitespace-nowrap">
+                    <span class="font-display text-lg font-bold text-white">£{{ keepsake.displayPrice }}</span>
+                    <span v-if="keepsake.originalPrice" class="ml-1.5 text-xs text-[#8C847E] line-through">£{{ wasPrice(keepsake.originalPrice) }}</span>
+                  </span>
+                </li>
+                <li class="flex items-baseline justify-between gap-3 px-4 py-3">
+                  <span class="text-sm text-[#E8DDD0]">Digital story gift</span>
+                  <span class="whitespace-nowrap">
+                    <span class="text-xs text-[#A8A29E]">from </span>
+                    <span class="font-display text-lg font-bold text-white">£{{ cheapestDigital.displayPrice }}</span>
+                    <span v-if="cheapestDigital.originalPrice" class="ml-1.5 text-xs text-[#8C847E] line-through">£{{ wasPrice(cheapestDigital.originalPrice) }}</span>
+                  </span>
+                </li>
+              </ul>
+              <button
+                type="button"
+                data-test="gift-hero-cta"
+                @click="scrollToGifts"
+                class="mt-4 min-h-[52px] w-full rounded-full bg-[#7C5C3B] px-6 text-sm font-semibold text-white shadow-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C4A882]/40"
+              >
+                {{ heroCtaLabel }}
+              </button>
+            </div>
+
             <p class="mt-5 text-sm leading-7 text-[#A8A29E] sm:text-base">
               For the parent, grandparent, or person whose memories deserve to be kept. They answer thoughtful questions in their own words — and record their voice, so family can hear them tell it.
             </p>
@@ -90,7 +126,7 @@
                 </div>
                 <div class="mt-4 flex items-center justify-between border-t border-[#3C3430] pt-4">
                   <p class="text-xs text-stone-400">Story + Photos</p>
-                  <p class="font-display text-lg font-bold text-white">£7.99</p>
+                  <p class="font-display text-lg font-bold text-white">£{{ storyPhotosPrice }}</p>
                 </div>
               </div>
               <div class="mx-5 h-2.5 rounded-b-xl bg-black/25"></div>
@@ -101,8 +137,8 @@
       </div>
     </section>
 
-    <!-- Gift cards -->
-    <section class="mx-auto max-w-5xl px-5 py-14 sm:px-8 sm:py-16">
+    <!-- Gift cards (the hero button scrolls here) -->
+    <section id="choose-gift" class="mx-auto max-w-5xl scroll-mt-20 px-5 py-14 sm:px-8 sm:py-16">
 
       <div class="text-center">
         <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Choose a gift</p>
@@ -717,6 +753,44 @@ const keepsake = computed<GiftProduct>(() => {
     discountPercent: campaignDiscount,
   }
 })
+
+// ─── Hero: prices and button on the first screen ─────────────────────────────
+
+/** Cheapest digital gift, for "Digital story gift from £…". */
+const cheapestDigital = computed(() =>
+  products.value.reduce((a, b) => (Number(b.displayPrice) < Number(a.displayPrice) ? b : a)),
+)
+
+/** The price on the gift-card picture: Story + Photos, discounted like the card below. */
+const storyPhotosPrice = computed(
+  () => products.value.find((p) => p.key === 'single-story-images')?.displayPrice ?? price(7.99),
+)
+
+/** "79.00" → "79" for the crossed-out price. */
+function wasPrice(p: string): string {
+  return p.replace(/\.00$/, '')
+}
+
+/**
+ * Must match GIFT_CAMPAIGNS.christmas.end in server.js. Only used for the
+ * words "until 31 Dec": the percentage itself always comes from the server,
+ * so the button can't promise a discount checkout won't apply.
+ */
+const CHRISTMAS_GIFT_OFFER_END = new Date('2026-12-31T23:59:59Z')
+
+const heroCtaLabel = computed(() => {
+  const d = campaignDiscountRef.value
+  if (!d) return 'Choose their gift'
+  // A site sale or another campaign link has its own end date: don't print ours.
+  const isChristmasOffer = !saleLabel.value && (!campaignKey || campaignKey === 'christmas')
+  return isChristmasOffer && new Date() <= CHRISTMAS_GIFT_OFFER_END
+    ? `Choose their gift: ${d}% off until 31 Dec`
+    : `Choose their gift: ${d}% off`
+})
+
+function scrollToGifts() {
+  document.getElementById('choose-gift')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 const selectedKey = ref<string | null>(null)
 
