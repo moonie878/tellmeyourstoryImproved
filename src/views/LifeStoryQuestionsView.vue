@@ -161,6 +161,8 @@
       </div>
     </section>
 
+    <GiftLinkNote class="bg-[#F5F0E8]" :guide="{ to: '/unique-gift-for-elderly-parents', label: 'unique gifts for elderly parents' }" />
+
     <!-- CTA -->
     <section class="bg-[#1C1917] px-5 py-16 text-center sm:px-8 sm:py-20">
       <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">Make it easy</p>
@@ -180,6 +182,7 @@ import { computed } from 'vue'
 import { useSeo, SITE_URL } from '../composables/useSeo'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import EmailCaptureForm from '../components/Marketing/EmailCaptureForm.vue'
+import GiftLinkNote from '../components/seo/GiftLinkNote.vue'
 
 const printFrom = `£${PRINTED_BOOK_FROM_PRICE.toFixed(2)}`
 

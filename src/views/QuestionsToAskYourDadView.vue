@@ -142,7 +142,15 @@
           </router-link>
         </div>
         <p class="mt-6 text-center text-xs leading-6 text-stone-500">
-          Looking for a present rather than a conversation? See our guide to
+          Looking for a present rather than a conversation? You can give him a
+          <router-link
+            to="/gift"
+            class="font-medium text-[#7C5C3B] underline underline-offset-2"
+          >life story book gift</router-link>, or see our guides to
+          <router-link
+            to="/gifts-for-parents-who-have-everything"
+            class="font-medium text-[#7C5C3B] underline underline-offset-2"
+          >gifts for parents who have everything</router-link> and
           <router-link
             to="/christmas-gift-for-parents-who-have-everything"
             class="font-medium text-[#7C5C3B] underline underline-offset-2"

@@ -106,6 +106,7 @@
                     All {{ remainingQuestions }}+ remaining questions, photos, and a printed
                     hardback posted to you — with QR codes that play their voice.
                   </p>
+                  <p data-test="print-uk-note" class="mt-1 text-[10px] text-[#9C7C5C]">{{ PRINT_DELIVERY_NOTE }}</p>
                 </div>
                 <div class="flex-shrink-0 text-right">
                   <p class="font-serif text-2xl font-bold text-white">£79</p>
@@ -162,6 +163,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { PRINT_DELIVERY_NOTE } from '../../lib/printPricing'
 
 interface AnsweredSection {
   id: string

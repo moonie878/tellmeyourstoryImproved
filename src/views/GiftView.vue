@@ -210,6 +210,7 @@
                 <span v-if="keepsake.originalPrice" class="text-sm text-[#6C6460] line-through">£{{ keepsake.originalPrice }}</span>
               </div>
               <p class="mt-1 text-[11px] text-[#9C7C5C]">Hardback and UK delivery included</p>
+              <p data-test="print-uk-note" class="mt-1 text-[11px] text-[#A8A29E]">{{ PRINT_DELIVERY_NOTE }}</p>
               <p v-if="christmasSeason" class="mt-1 max-w-[16rem] text-[11px] leading-4 text-[#A8A29E] md:ml-auto">The book is made once their story is written, so it arrives after Christmas.</p>
             </div>
             <button
@@ -398,6 +399,7 @@
             <p class="mt-1 text-sm text-stone-500">
               {{ selectedProduct.label }} — <strong class="text-[#7C5C3B]">£{{ selectedProduct.displayPrice }}</strong>
             </p>
+            <p v-if="selectedProduct.key === 'keepsake'" data-test="print-uk-note" class="mt-1 text-xs text-stone-500">{{ PRINT_DELIVERY_NOTE }}</p>
           </div>
 
           <div class="px-6 py-5">
@@ -552,7 +554,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
+import { PRINTED_BOOK_FROM_PRICE, PRINT_DELIVERY_NOTE } from '../lib/printPricing'
 import { isChristmasSeason } from '../lib/christmas'
 import {
   GIFT_MESSAGE_MAX, GIFT_NAME_MAX, DELIVERY_TIMES,

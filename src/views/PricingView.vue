@@ -63,6 +63,7 @@
                 Get The Keepsake
               </button>
               <p class="text-xs text-[#6C6460]">Extra copies £45 each</p>
+              <p data-test="print-uk-note" class="text-xs text-[#A8A29E]">{{ PRINT_DELIVERY_NOTE }}</p>
             </div>
 
           </div>
@@ -90,6 +91,7 @@
       <div class="mx-auto max-w-6xl">
         <p class="mb-5 text-center text-sm text-[#8C847E]">
           Or choose a digital plan and order a printed book separately.
+          <span class="block text-xs">{{ PRINT_DELIVERY_NOTE }}</span>
         </p>
         <div class="hidden overflow-hidden rounded-3xl border border-[#E8DDD0] bg-white md:block">
           <table class="w-full border-collapse">
@@ -446,6 +448,7 @@
             ? 'This unlocks all of your stories — choosing one here just decides where you land afterwards.'
             : "Choose the story you'd like to upgrade." }}
         </p>
+        <p v-if="pendingTier === 'bundle'" data-test="print-uk-note" class="mt-2 text-sm text-[#8C847E]">{{ PRINT_DELIVERY_NOTE }}</p>
         <div class="mt-4 space-y-2">
           <button
             v-for="proj in userProjects"
@@ -473,7 +476,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSeo } from '../composables/useSeo'
 import { supabase } from '../lib/supabase'
-import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
+import { PRINTED_BOOK_FROM_PRICE, PRINT_DELIVERY_NOTE } from '../lib/printPricing'
 
 const router = useRouter()
 
@@ -766,6 +769,10 @@ const faqs = [
   {
     q: 'Will the recordings and QR codes still work in years to come?',
     a: 'Your recordings are stored securely in your account, and every QR code in the book links through tellmeyourstory.uk. You can also download all of your recordings as audio files, with the typed-up answers, from your account page at any time — so your family always has its own copy.',
+  },
+  {
+    q: 'Do you deliver printed books outside the UK?',
+    a: `Not at the moment. ${PRINT_DELIVERY_NOTE} That includes the hardback that comes with The Keepsake.`,
   },
   {
   q: 'What if they only answer a few questions?',

@@ -54,6 +54,7 @@
           <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">What makes ours different</p>
           <h2 class="mt-3 font-display text-2xl font-bold text-stone-900 sm:text-3xl">The keepsake book that speaks</h2>
           <p class="mx-auto mt-4 max-w-xl text-sm leading-7 text-stone-500">Most keepsake books are photo albums or fill-in-the-blanks journals. Tell Me Your Story is different — it captures their actual voice alongside their written answers, with a QR code beside every recorded story.</p>
+          <p class="mx-auto mt-3 max-w-xl text-sm leading-7 text-stone-500">Looking for a Tell Me Your Story book for Mum, Dad or Nan? <router-link to="/tell-me-your-story-journal-alternative" class="font-medium text-[#7C5C3B] underline underline-offset-2">See how ours compares with the fill-in journals</router-link>.</p>
         </div>
         <div class="mt-10 grid gap-6 sm:grid-cols-2 md:grid-cols-3">
           <div v-for="feature in features" :key="feature.title" class="rounded-2xl bg-white border border-stone-200 p-6">
@@ -183,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import { useSeo } from '../composables/useSeo'
 
 const storyTypes = [
@@ -227,8 +229,8 @@ const faqs = [
 ]
 
 useSeo({
-  title: 'Life Story Keepsake Book UK — In Their Own Words',
-  description: 'Create a life story keepsake book for a parent or grandparent: 100+ guided questions, voice recordings, photos, and a printed book delivered to your door.',
+  title: 'Life Story Keepsake Book UK — Printed With Their Voice',
+  description: `Create a life story keepsake book for a parent or grandparent: 100+ guided questions, voice recordings and photos, printed from £${PRINTED_BOOK_FROM_PRICE} with UK delivery.`,
   canonical: 'https://tellmeyourstory.uk/keepsake-book',
   schema: {
     '@context': 'https://schema.org',

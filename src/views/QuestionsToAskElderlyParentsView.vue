@@ -186,7 +186,11 @@
   <div class="mx-auto max-w-2xl text-center">
     <p class="text-[15px] leading-[1.8] text-[#5C534E]">
       If you're looking for a way to ask these questions properly, a keepsake book
-      makes a good excuse — and a good present. See our guide to
+      makes a good excuse — and a good present. See our guides to
+      <router-link
+        to="/unique-gift-for-elderly-parents"
+        class="font-medium text-[#7C5C3B] underline underline-offset-2"
+      >unique gifts for elderly parents</router-link> and
       <router-link
         to="/christmas-gifts-for-grandparents"
         class="font-medium text-[#7C5C3B] underline underline-offset-2"

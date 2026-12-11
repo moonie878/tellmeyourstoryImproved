@@ -187,9 +187,9 @@ const tiers = [
 ]
 
 useSeo({
-  title: 'Unique Gifts for Elderly Parents — UK 2026',
+  title: 'Unique Gifts for Elderly & Older Parents — UK 2026',
   description:
-    'A gift for parents who already have everything: their life story in their own voice, printed as a hardback with QR codes. UK delivery included.',
+    'A unique gift for elderly or older parents: their life story, told in their own voice and printed as a book with QR codes that play it. UK delivery included.',
   canonical: 'https://tellmeyourstory.uk/unique-gift-for-elderly-parents',
   schema: productSchema({
     path: '/unique-gift-for-elderly-parents',

@@ -114,6 +114,8 @@
       </div>
     </section>
 
+    <GiftLinkNote :guide="{ to: '/gifts-for-parents-who-have-everything', label: 'gifts for parents who have everything' }" />
+
     <!-- ═══════════════════════════════════════ -->
 <!-- EMAIL CAPTURE                           -->
 <!-- ═══════════════════════════════════════ -->
@@ -161,6 +163,7 @@
 <script setup lang="ts">
 import { useSeo } from '../composables/useSeo'
 import FaqList from '../components/seo/FaqList.vue'
+import GiftLinkNote from '../components/seo/GiftLinkNote.vue'
 import { faqPageSchema, type Faq } from '../lib/seoSchema'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 

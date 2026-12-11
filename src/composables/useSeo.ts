@@ -61,9 +61,11 @@ const PAGE_SEO: Record<string, SeoInput> = {
       'See a finished Tell Me Your Story keepsake: guided questions, answers, photos, and QR codes that play the storyteller’s voice.',
   },
   '/gift': {
-    title: 'Give a Memory Book as a Gift | Tell Me Your Story',
+    // Search Console: /gift is found for "tell me your story book" and its Mum,
+    // Dad, Nan and Grandad versions, and for "life story book gift".
+    title: 'Life Story Book Gift for Mum, Dad & Nan | Tell Me Your Story',
     description:
-      'Gift a parent or grandparent the chance to tell their story. They get a personal link, answer by speaking or typing, and you get a book with their voice inside.',
+      'Give a parent or grandparent their life story as a gift. They get a personal link, answer by talking or typing, and it becomes a book that plays their voice.',
   },
   '/tribute': {
     title: 'Tribute Video Maker — Memorial Video With Music',
