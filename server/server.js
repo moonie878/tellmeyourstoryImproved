@@ -2010,7 +2010,7 @@ app.post('/storyteller/:token/answer', async (req, res) => {
     const link = await getStorytellerLink(req.params.token)
     if (!link) return res.status(404).json({ error: 'Link not found' })
 
-    const { sectionId, answer } = req.body || {}
+    const { sectionId, answer, together } = req.body || {}
     const text = typeof answer === 'string' ? answer.trim().slice(0, 20000) : ''
     if (!sectionId || !text) return res.status(400).json({ error: 'Please write or record an answer first' })
 
@@ -2032,7 +2032,18 @@ app.post('/storyteller/:token/answer', async (req, res) => {
     const answeredCount = ctx.answeredCount + (wasNew ? 1 : 0)
     ctx.answerBySection[sectionId] = text
 
-    notifyOwnerOfAnswer(link, ctx, sectionId, text) // don't make the storyteller wait for it
+    // "Answer together now": the family member is sitting with them, so no
+    // "X just answered" email to that same person.
+    if (together !== true) notifyOwnerOfAnswer(link, ctx, sectionId, text) // don't make the storyteller wait for it
+
+    // First answer through this link (step 2's reminders stop on it). Its own
+    // update, and errors ignored, so a missing column (SQL not yet run in
+    // server/sql/storyteller_links_invite.sql) can never stop an answer saving.
+    if (!link.first_answered_at) {
+      supabaseAdmin.from('storyteller_links').update({ first_answered_at: new Date().toISOString() })
+        .eq('id', link.id).is('first_answered_at', null)
+        .then(({ error: e }) => { if (e) console.warn('first_answered_at not set:', e.message) })
+    }
 
     res.json({
       ok: true,
@@ -2090,9 +2101,32 @@ app.post('/storyteller/:token/recording', upload.single('audio'), async (req, re
 app.post('/storyteller/:token/stop-emails', async (req, res) => {
   const link = await getStorytellerLink(req.params.token)
   if (!link) return res.status(404).json({ error: 'Link not found' })
-  await supabaseAdmin.from('storyteller_links').update({ paused: true }).eq('id', link.id)
+  const { error } = await supabaseAdmin.from('storyteller_links').update({ paused: true }).eq('id', link.id)
+  if (error) {
+    console.error('Storyteller stop error:', error.message)
+    return res.status(500).json({ error: 'Could not stop the emails' })
+  }
+  // Mark it as the storyteller's own choice, which the family can't undo
+  // (see storyteller_links_invite.sql). Separate update so `paused` above still
+  // works before that SQL has been run.
+  const { error: stopErr } = await supabaseAdmin.from('storyteller_links')
+    .update({ emails_stopped_at: new Date().toISOString() }).eq('id', link.id)
+  if (stopErr) console.warn('emails_stopped_at not set:', stopErr.message)
   res.json({ ok: true })
 })
+
+/**
+ * Headers for every email sent to a storyteller, so mail apps show their own
+ * "Unsubscribe" button. One-click (RFC 8058): the mail app POSTs to the same
+ * stop endpoint as the "Stop these emails" link.
+ */
+function storytellerUnsubscribeHeaders(link) {
+  const server = process.env.SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'
+  return {
+    'List-Unsubscribe': `<${server}/storyteller/${encodeURIComponent(link.token)}/stop-emails>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  }
+}
 
 function storytellerPromptEmail(link, ctx, section, isInvite) {
   const url = `${SITE_URL}/tell/${link.token}?q=${encodeURIComponent(section.id)}`
@@ -2144,6 +2178,10 @@ app.post('/storyteller-links/:id/invite', async (req, res) => {
     const ctx = await storytellerContext(link)
     if (!ctx.project || ctx.project.user_id !== userId) return res.status(403).json({ error: 'Not your story' })
     if (!link.storyteller_email) return res.status(400).json({ error: 'Add their email address first' })
+    // They tapped "Stop these emails" themselves: the family can't override that.
+    if (link.emails_stopped_at) {
+      return res.status(409).json({ error: `${link.storyteller_name} asked us to stop emailing, so we can't send this. You can still send them the link yourself.` })
+    }
 
     // Guard against repeated clicks
     if (link.last_prompted_at && Date.now() - new Date(link.last_prompted_at).getTime() < 10 * 60 * 1000) {
@@ -2160,6 +2198,7 @@ app.post('/storyteller-links/:id/invite', async (req, res) => {
       replyTo: authData.user.email,
       subject: message.subject,
       html: message.html,
+      headers: storytellerUnsubscribeHeaders(link),
     })
     await supabaseAdmin.from('storyteller_links').update({ last_prompted_at: new Date().toISOString(), paused: false }).eq('id', link.id)
     res.json({ ok: true })
@@ -2200,6 +2239,7 @@ app.get('/cron/storyteller-prompts', async (req, res) => {
 
     let sent = 0
     for (const link of links || []) {
+      if (link.emails_stopped_at) continue // they stopped the emails themselves
       if (link.last_prompted_at && Date.now() - new Date(link.last_prompted_at).getTime() < 6 * 24 * 60 * 60 * 1000) continue
 
       const ctx = await storytellerContext(link)
@@ -2218,6 +2258,7 @@ app.get('/cron/storyteller-prompts', async (req, res) => {
           to: link.storyteller_email,
           subject: message.subject,
           html: message.html,
+          headers: storytellerUnsubscribeHeaders(link),
         })
         await supabaseAdmin.from('storyteller_links').update({ last_prompted_at: new Date().toISOString() }).eq('id', link.id)
         sent++
