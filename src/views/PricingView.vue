@@ -772,7 +772,7 @@ const faqs = [
   },
   {
     q: 'Do you deliver printed books outside the UK?',
-    a: `Not at the moment. ${PRINT_DELIVERY_NOTE} That includes the hardback that comes with The Keepsake.`,
+    a: `Not at the moment. ${PRINT_DELIVERY_NOTE} That includes the hardback that comes with The Keepsake. If you're outside the UK and have bought The Keepsake, contact us and we'll refund it in full.`,
   },
   {
   q: 'What if they only answer a few questions?',

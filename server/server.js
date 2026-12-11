@@ -2429,6 +2429,14 @@ const PRICE_PURCHASE_TYPES = {
   'price_1UUCwsR13CJL70CCsfJvdFlr': 'bundle_hardback',
 }
 
+// The Keepsake (£79) includes a printed hardback, and print orders only go to
+// UK addresses. Shown on Stripe's page above the Pay button, for the £79 plan
+// and the Keepsake gift only. Same wording as PRINT_DELIVERY_NOTE in
+// src/lib/printPricing.ts; the refund promise is in the pricing FAQ.
+const KEEPSAKE_CHECKOUT_TEXT = {
+  custom_text: { submit: { message: 'Printed books are delivered to UK addresses only.' } },
+}
+
 app.post('/create-checkout-session', async (req, res) => {
   try {
     const { priceId, userId, storyType, projectId } = req.body
@@ -2441,6 +2449,7 @@ app.post('/create-checkout-session', async (req, res) => {
       mode: 'payment',
       ...(await checkoutDiscountFields()),
       line_items: [{ price: priceId, quantity: 1 }],
+      ...(purchaseType === 'bundle_hardback' ? KEEPSAKE_CHECKOUT_TEXT : {}),
       success_url: `${FRONTEND_URL}/story/${projectId}?payment=success`,
       cancel_url:  `${FRONTEND_URL}/story/${projectId}?payment=cancelled`,
       metadata: { userId, storyType: storyType || '', projectId: projectId || '', purchaseType: purchaseType || '' },
@@ -2830,6 +2839,7 @@ app.post('/create-gift-checkout', async (req, res) => {
         },
         quantity: 1,
       }],
+      ...(productKey === 'keepsake' ? KEEPSAKE_CHECKOUT_TEXT : {}),
       success_url: `${FRONTEND_URL}/gift?success=true${delivery.scheduled ? '&scheduled=1' : ''}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${FRONTEND_URL}/gift?cancelled=true`,
       metadata: {
