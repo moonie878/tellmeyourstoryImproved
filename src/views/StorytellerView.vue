@@ -2,6 +2,23 @@
   <div class="min-h-screen bg-[#F5F0E8] px-4 py-8 sm:py-12">
     <div class="mx-auto max-w-xl">
 
+      <!--
+        "Answer together now": the family member is sitting with the storyteller
+        and recording on their own phone. Same page, same answers; this bar just
+        says so and leads back to the story.
+      -->
+      <div
+        v-if="together && !loading && !notFound"
+        class="sticky top-0 z-10 -mx-4 -mt-8 mb-6 flex items-center justify-between gap-3 bg-[#1C1917] px-4 py-3 text-white sm:-mt-12"
+      >
+        <p class="text-sm">Answering together with {{ data.storytellerName }}</p>
+        <router-link
+          v-if="returnTo"
+          :to="returnTo"
+          class="min-h-[40px] flex-shrink-0 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-900"
+        >Done</router-link>
+      </div>
+
       <!-- Brand -->
       <p class="text-center text-xs font-medium uppercase tracking-[0.25em] text-[#86664A]">Tell Me Your Story</p>
 
@@ -19,7 +36,7 @@
         </p>
       </div>
 
-      <!-- Stopped emails confirmation -->
+      <!-- Stopped emails confirmation (only once the server has confirmed it) -->
       <div v-else-if="stoppedEmails" class="mt-10 rounded-3xl bg-white p-8 text-center shadow-sm">
         <h1 class="font-display text-2xl font-bold text-stone-900">We won't email you again</h1>
         <p class="mt-3 text-lg leading-relaxed text-stone-600">
@@ -49,22 +66,33 @@
 
       <!-- The question -->
       <template v-else>
-        <div class="mt-6 text-center">
-          <p class="text-lg text-stone-700">
-            <template v-if="justSaved">Thank you — that's saved. Here's the next one.</template>
-            <template v-else>Hello {{ data.storytellerName }}. A question from {{ data.fromName }}:</template>
-          </p>
-                    <p v-if="answeredSoFar === 0" class="mt-1 text-base text-stone-500">
-            Start wherever you like. There's no rush, and you can stop any time.
-          </p>
-          <p v-else class="mt-1 text-base text-stone-500">
-            {{ answeredSoFar }} {{ answeredSoFar === 1 ? 'story' : 'stories' }} saved so far
-          </p>
+        <!-- Stop link that didn't go through: say so, never pretend it worked -->
+        <p v-if="stopFailed" class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-base leading-relaxed text-stone-700" role="alert">
+          Sorry, we couldn't turn the emails off just now. Please tap "Stop these emails" in the email again,
+          or reply to it and we'll stop them for you.
+        </p>
+
+        <!-- Together mode: after the first answer, offer to hand over -->
+        <div
+          v-if="together && returnTo && answeredThisVisit > 0"
+          class="mt-6 rounded-2xl border border-[#E8DDD0] bg-white p-4 text-center"
+        >
+          <p class="text-base text-stone-700">Lovely. Want {{ data.storytellerName }} to carry on without you?</p>
+          <router-link
+            :to="`${returnTo}?invite=1`"
+            class="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-[#7C5C3B] px-5 text-sm font-semibold text-[#7C5C3B]"
+          >Send {{ data.storytellerName }} the link</router-link>
         </div>
 
-        <div class="mt-5 rounded-3xl bg-white p-6 shadow-sm sm:p-8">
-          <p class="text-sm font-medium uppercase tracking-[0.18em] text-[#86664A]">{{ current.chapter || 'Your story' }}</p>
-          <h1 class="mt-3 font-display text-2xl font-bold leading-snug text-stone-900 sm:text-3xl">{{ current.question }}</h1>
+        <StorytellerQuestionCard
+          class="mt-6"
+          :storyteller-name="data.storytellerName"
+          :from-name="data.fromName"
+          :chapter="current.chapter"
+          :question="current.question"
+          :answered-so-far="answeredSoFar"
+          :just-saved="justSaved"
+        >
 
           <!-- Big microphone -->
           <div v-if="voice.speechSupported" class="mt-8 flex flex-col items-center text-center">
@@ -130,7 +158,7 @@
               Skip this one
             </button>
           </div>
-        </div>
+        </StorytellerQuestionCard>
 
         <p class="mt-6 text-center text-base text-stone-600">
           Everything you save goes straight into {{ data.fromName }}'s book. Come back to this link any time.
@@ -145,6 +173,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useVoiceRecording } from '../lib/useVoiceRecording_whisper'
 import { track } from '../lib/analytics'
+import StorytellerQuestionCard from '../components/story/StorytellerQuestionCard.vue'
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'
 
@@ -163,9 +192,18 @@ interface StorytellerData {
 const route = useRoute()
 const token = route.params.token as string
 
+/** ?together=1: the family member is recording with them on their own phone. */
+const together = route.query.together === '1'
+/** Where "Done" goes in together mode. Only ever a story page on this site. */
+const returnTo = typeof route.query.return === 'string' && /^\/story\/[\w-]+$/.test(route.query.return)
+  ? route.query.return
+  : null
+const answeredThisVisit = ref(0)
+
 const loading = ref(true)
 const notFound = ref(false)
 const stoppedEmails = ref(false)
+const stopFailed = ref(false)
 const data = ref<StorytellerData>({ storytellerName: '', fromName: '', storyTitle: '', answeredCount: 0, limitReached: false, questions: [] })
 const limitReached = ref(false)
 
@@ -256,7 +294,7 @@ async function load() {
     } else {
       pickNext()
     }
-    track('storyteller_opened', { answered: data.value.answeredCount })
+    track('storyteller_opened', { answered: data.value.answeredCount, together })
   } catch {
     notFound.value = true
   } finally {
@@ -308,7 +346,9 @@ async function saveAndNext() {
     const r = await fetch(`${SERVER_URL}/storyteller/${encodeURIComponent(token)}/answer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sectionId, answer: answer.value }),
+      // together: the family member is right there, so the server doesn't
+      // email them "X just answered".
+      body: JSON.stringify({ sectionId, answer: answer.value, together }),
     })
     if (r.status === 402) { limitReached.value = true; return }
     if (!r.ok) throw new Error('answer')
@@ -316,7 +356,8 @@ async function saveAndNext() {
 
     const q = data.value.questions.find((x) => x.id === sectionId)
     if (q) q.answer = answer.value.trim()
-    track('storyteller_answered', { spoken: !!recordedBlob.value, answered: result.answeredCount })
+    track('storyteller_answered', { spoken: !!recordedBlob.value, answered: result.answeredCount, together })
+    answeredThisVisit.value++
 
     if (result.limitReached) { limitReached.value = true; return }
     justSaved.value = true
@@ -339,10 +380,14 @@ function skip() {
 
 onMounted(async () => {
   if (route.query.stop === '1') {
+    // Only say "We won't email you again" once the server has confirmed it.
     try {
-      await fetch(`${SERVER_URL}/storyteller/${encodeURIComponent(token)}/stop-emails`, { method: 'POST' })
-      stoppedEmails.value = true
-    } catch { /* still show the page */ }
+      const r = await fetch(`${SERVER_URL}/storyteller/${encodeURIComponent(token)}/stop-emails`, { method: 'POST' })
+      if (r.ok) stoppedEmails.value = true
+      else stopFailed.value = true
+    } catch {
+      stopFailed.value = true
+    }
   }
   await load()
 })

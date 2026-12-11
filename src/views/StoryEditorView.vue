@@ -170,9 +170,20 @@
 
    <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6">
 
+  <!-- First screen of a new story someone else tells: send them the first question -->
+  <SendFirstQuestion
+    v-if="showInvite && project"
+    :project-id="projectId"
+    :story-type="project.story_type"
+    :story-title="project.title || ''"
+    :first-question="sections[0] || null"
+    @answer-myself="handleInviteAnswerMyself"
+    @later="handleInviteLater"
+  />
+
   <!-- Onboarding: guided first question (new stories only) -->
  <StoryOnboarding
-  v-if="showOnboarding"
+  v-else-if="showOnboarding"
   :first-section="sections[0] || null"
   :total-sections="sections.length"
   :project-id="projectId"
@@ -366,6 +377,14 @@
   @upgrade="upgradeFromGate"
 />
 
+    <StorytellerInviteModal
+      :open="inviteModalOpen"
+      :project-id="projectId"
+      :story-title="project?.title || ''"
+      :suggested-name="storytellerFor(project?.story_type).name || ''"
+      @close="inviteModalOpen = false"
+    />
+
   </div>
 </template>
 
@@ -400,6 +419,10 @@ import { useShare } from '../composables/useShare'
 import StoryProfileModal from '../components/story/StoryProfileModal.vue'
 import type { StoryProfile } from '../types/story'
 import StoryOnboarding from '../components/story/Storyonboarding.vue'
+import SendFirstQuestion from '../components/story/SendFirstQuestion.vue'
+import StorytellerInviteModal from '../components/story/StorytellerInviteModal.vue'
+import { storytellerFor } from '../data/storyTypes'
+import { isGiftRecipient } from '../lib/storytellerInvite'
 import UpgradeGateModal from '../components/story/Upgradegatemodal.vue'
 
 const route = useRoute()
@@ -424,6 +447,9 @@ const hasShownMidwayUpgrade = ref(false)
 const FREE_QUESTION_LIMIT = 5
 const showOnboarding       = ref(false)
 const onboardingComplete   = ref(false)
+const showInvite           = ref(false)
+/** The invite window, opened by ?invite=1 (e.g. "Send Mum the link" after answering together). */
+const inviteModalOpen      = ref(false)
 const showUpgradeGate      = ref(false)
 
 // ── Loading / export state ─────────────────────────────────────────────────────
@@ -665,6 +691,14 @@ onMounted(async () => {
 
   await loadSections()
   await loadAnswers()
+  // ?invite=1 (from "Send Mum the link" after answering together): open the
+  // invite window over the editor, then drop the flag from the address.
+  if (route.query.invite === '1') {
+    showInvite.value = false
+    if (!showOnboarding.value) onboardingComplete.value = true
+    inviteModalOpen.value = true
+    router.replace({ query: { ...route.query, invite: undefined } })
+  }
   await loadUserAccess()
   await checkPaymentStatus()
   await loadCurrentSectionImage()
@@ -856,13 +890,48 @@ async function loadAnswers() {
 
   initializeOpenChapters()
   goToResumeSection()
-  // Show onboarding for brand-new stories with zero answers
+  // Brand-new stories with zero answers get a first screen: the invite for a
+  // story someone else tells, otherwise the guided first question.
 const hasAnyAnswers = sections.value.some(s => s.answer?.trim())
 if (!hasAnyAnswers) {
-  showOnboarding.value = true
+  const first = await chooseFirstScreen()
+  if (first === 'invite') showInvite.value = true
+  else if (first === 'later') onboardingComplete.value = true
+  else showOnboarding.value = true
 } else {
   onboardingComplete.value = true
 }
+}
+
+/**
+ * Which first screen a new story gets.
+ *  - The account holder's own story (life chosen as "My own", couple, child…):
+ *    the guided first question, as before.
+ *  - A gift recipient: always the guided first question. They tell their own
+ *    story, whatever the story type. If we can't tell, same answer.
+ *  - Otherwise someone else tells it: "Send Mum her first question" (or
+ *    "Whose story is this?" first, for life stories).
+ * A choice made on that screen ("answer myself", "later") is remembered per
+ * story on this device.
+ */
+async function chooseFirstScreen(): Promise<'invite' | 'onboarding' | 'later'> {
+  if (storytellerFor(project.value?.story_type).kind === 'self') return 'onboarding'
+  let remembered: string | null = null
+  try { remembered = localStorage.getItem(`tmys-first-screen:${projectId}`) } catch { /* storage blocked */ }
+  if (remembered === 'self') return 'onboarding'
+  if (await isGiftRecipient()) return 'onboarding'
+  if (remembered === 'later') return 'later'
+  return 'invite'
+}
+
+function handleInviteAnswerMyself() {
+  showInvite.value = false
+  showOnboarding.value = true
+}
+
+function handleInviteLater() {
+  showInvite.value = false
+  onboardingComplete.value = true
 }
 
 async function saveProjectTitle() {

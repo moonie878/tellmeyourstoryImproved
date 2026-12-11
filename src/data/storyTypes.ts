@@ -80,3 +80,25 @@ export const ALL_STORY_TYPES = [...STORY_TYPES, ...HIDDEN_STORY_TYPES]
 export function getStoryMeta(storyType: string) {
   return ALL_STORY_TYPES.find((story) => story.id === storyType)
 }
+/**
+ * Who answers the questions, which decides the first screen of a new story
+ * (StoryEditorView):
+ *   other: someone else answers (Mum, Dad…): "Send Mum her first question"
+ *   self:  the account holder answers: the guided first question
+ *   ask:   could be either (the homepage's "Someone else" creates a life
+ *          story), so ask "Whose story is this?" first
+ * `name` is what the family usually calls them, pre-filled and editable.
+ */
+export type StorytellerKind = 'other' | 'self' | 'ask'
+
+const STORYTELLERS: Record<string, { kind: StorytellerKind; name?: string }> = {
+  mum: { kind: 'other', name: 'Mum' },
+  dad: { kind: 'other', name: 'Dad' },
+  grandma: { kind: 'other', name: 'Nan' },
+  grandad: { kind: 'other', name: 'Grandad' },
+  life: { kind: 'ask' },
+}
+
+export function storytellerFor(storyType: string | null | undefined): { kind: StorytellerKind; name?: string } {
+  return (storyType && STORYTELLERS[storyType]) || { kind: 'self' }
+}

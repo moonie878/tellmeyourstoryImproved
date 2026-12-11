@@ -55,6 +55,14 @@ type AnalyticsEvent =
    | 'onboarding_listen_offered'
    | 'home_listen_opened'
    | 'listen_cta_clicked'
+  // Storyteller invite (first screen of a new story, invite window)
+  | 'storyteller_link_created'
+  | 'storyteller_invite_sent'
+  | 'invite_screen_shown'
+  | 'invite_channel_tapped'
+  | 'invite_skipped'
+  | 'whose_story_answered'
+  | 'answer_together_started'
 
 type AnalyticsValue =
   | string
