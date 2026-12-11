@@ -81,10 +81,16 @@
 
         <div class="grid gap-2 sm:grid-cols-2">
           <a :href="whatsAppUrl" target="_blank" rel="noopener noreferrer"
-             class="flex min-h-[48px] items-center justify-center rounded-full border border-stone-300 text-sm font-medium text-stone-800 hover:bg-stone-50">
+             class="flex min-h-[48px] items-center justify-center rounded-full border border-stone-300 text-sm font-medium text-stone-800 hover:bg-stone-50"
+             @click="onShared('whatsapp')">
             Send on WhatsApp
           </a>
-          <button v-if="link.storyteller_email" type="button" :disabled="sending"
+          <a v-if="canText" :href="smsUrl"
+             class="flex min-h-[48px] items-center justify-center rounded-full border border-stone-300 text-sm font-medium text-stone-800 hover:bg-stone-50"
+             @click="onShared('sms')">
+            Send a text message
+          </a>
+          <button v-if="link.storyteller_email && !link.emails_stopped_at" type="button" :disabled="sending"
                   class="min-h-[48px] rounded-full border border-stone-300 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50"
                   @click="sendInvite">
             {{ sending ? 'Sending…' : `Email ${link.storyteller_name} now` }}
@@ -92,7 +98,10 @@
         </div>
 
         <div v-if="link.storyteller_email" class="rounded-2xl bg-[#FAF7F4] p-4 text-sm leading-relaxed text-stone-700">
-          <template v-if="link.paused">
+          <template v-if="link.emails_stopped_at">
+            {{ link.storyteller_name }} turned these emails off. You can still send the link yourself.
+          </template>
+          <template v-else-if="link.paused">
             Weekly emails are <strong>paused</strong>.
             <button type="button" class="font-semibold text-[#7C5C3B] underline" @click="setPaused(false)">Turn back on</button>
           </template>
@@ -117,6 +126,7 @@
 import { ref, computed, watch } from 'vue'
 import { supabase } from '../../lib/supabase'
 import { track } from '../../lib/analytics'
+import { defaultMessage, whatsAppHref, smsHref, markShared, type ShareChannel } from '../../lib/storytellerInvite'
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -132,6 +142,8 @@ interface StorytellerLink {
   from_name: string
   prompt_day: number | null
   paused: boolean
+  /** Set when the storyteller stopped the emails themselves; can't be undone here. */
+  emails_stopped_at?: string | null
 }
 
 const loading = ref(false)
@@ -144,11 +156,20 @@ const link = ref<StorytellerLink | null>(null)
 const form = ref({ storytellerName: '', fromName: '', email: '', promptDay: 0 as number | null })
 
 const linkUrl = computed(() => (link.value ? `${window.location.origin}/tell/${link.value.token}` : ''))
-const whatsAppUrl = computed(() => {
-  if (!link.value) return '#'
-  const text = `Hi ${link.value.storyteller_name}, I've set up some questions about your life — I'd love to hear your stories. You can talk or type your answers here: ${linkUrl.value}`
-  return `https://wa.me/?text=${encodeURIComponent(text)}`
-})
+// Same message as the first screen of a new story (lib/storytellerInvite.ts).
+const shareText = computed(() =>
+  link.value ? defaultMessage(link.value.storyteller_name, link.value.from_name, linkUrl.value) : '',
+)
+const whatsAppUrl = computed(() => (link.value ? whatsAppHref(shareText.value) : '#'))
+const smsUrl = computed(() => (link.value ? smsHref(shareText.value) : '#'))
+/** Text message only where there is a messages app: phones and tablets. */
+const canText = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+
+function onShared(channel: ShareChannel) {
+  if (!link.value) return
+  markShared(link.value.id, channel)
+  track('invite_channel_tapped', { channel, source: 'invite_window' })
+}
 
 async function loadLink() {
   loading.value = true
@@ -220,7 +241,8 @@ async function sendInvite() {
     if (!r.ok) throw new Error(body.error || 'send')
     sentMessage.value = `Sent! ${link.value.storyteller_name} will get their first question by email in a minute or two.`
     link.value.paused = false
-    track('storyteller_invite_sent')
+    track('storyteller_invite_sent', { source: 'invite_window' })
+    markShared(link.value.id, 'email')
   } catch (err) {
     error.value = err instanceof Error && err.message !== 'send' ? err.message : "Couldn't send the email. Please try again."
   } finally {
@@ -233,6 +255,7 @@ async function copyLink() {
     await navigator.clipboard.writeText(linkUrl.value)
     copied.value = true
     setTimeout(() => (copied.value = false), 2000)
+    onShared('copy')
   } catch { /* clipboard blocked — the link is visible to copy by hand */ }
 }
 

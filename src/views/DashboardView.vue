@@ -230,7 +230,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>
                     </svg>
-                    Send {{ storytellerLabel(story) }} the questions
+                    {{ storytellerStatus(story)?.waiting ? `Resend to ${storytellerStatus(story)?.name}` : `Send ${storytellerLabel(story)} the questions` }}
                   </button>
                   <router-link
                     :to="`/story/${story.id}/questions`"
@@ -254,6 +254,14 @@
                 <p v-if="generatingPrintId === story.id" class="mt-2 text-xs text-stone-400">
                   Building your book for print — about 30 seconds…
                 </p>
+
+                <!-- Storyteller: has the person telling this story answered yet? -->
+                <p
+                  v-if="storytellerStatus(story)"
+                  class="mt-3 text-sm"
+                  :class="storytellerStatus(story)?.waiting ? 'text-stone-500' : 'text-green-700'"
+                  data-test="storyteller-status"
+                >{{ storytellerStatus(story)?.text }}</p>
 
                 <!-- Footer: share + delete -->
                 <div class="mt-5 flex items-center gap-3 border-t border-stone-100 pt-4">
@@ -520,7 +528,7 @@
     :project-id="storytellerStory?.id || ''"
     :story-title="storytellerStory?.title || ''"
     :suggested-name="storytellerStory ? storytellerLabel(storytellerStory, true) : ''"
-    @close="storytellerStory = null"
+    @close="storytellerStory = null; loadStorytellerLinks(stories.map((s: any) => s.id))"
   />
 
     <!-- Dev only: ?covertest=1 to generate a cover PDF without buying a book -->
@@ -533,6 +541,7 @@ import { useRouter } from 'vue-router'
 import { supabase } from '../lib/supabase'
 import { loadQuestionList, toSection } from '../lib/questionList'
 import { track } from '../lib/analytics'
+import { hasStorytellerAnswered, type StorytellerLink } from '../lib/storytellerInvite'
 import { STORY_TYPES } from '../data/storyTypes'
 import StorytellerInviteModal from '../components/story/StorytellerInviteModal.vue'
 import { isValidStoryType, takePendingStoryType } from '../lib/pendingStoryTypes'
@@ -775,6 +784,33 @@ const STORYTELLER_NAMES: Record<string, string> = { mum: 'Mum', dad: 'Dad', gran
 /** "Mum" for a Mum story; "them" otherwise (or '' as a form suggestion). */
 function storytellerLabel(story: any, forForm = false) {
   return STORYTELLER_NAMES[story?.story_type] || (forForm ? '' : 'them')
+}
+
+// ─── Storyteller status on each card ─────────────────────────────────────────
+const storytellerLinks = ref<Record<string, StorytellerLink>>({})
+
+async function loadStorytellerLinks(projectIds: string[]) {
+  if (!projectIds.length) return
+  // select('*') so this keeps working before the new columns exist.
+  const { data } = await supabase.from('storyteller_links').select('*').in('project_id', projectIds)
+  storytellerLinks.value = Object.fromEntries(((data as StorytellerLink[]) || []).map((l) => [l.project_id, l]))
+}
+
+/**
+ * "Waiting for Mum's first answer · sent 2 days ago" once the link has been
+ * shared (a share button tapped, or an email sent), and "Mum has started
+ * answering" once they have. Nothing for a link that was made but never sent.
+ */
+function storytellerStatus(story: any): { text: string; waiting: boolean; name: string } | null {
+  const link = storytellerLinks.value[story.id]
+  if (!link) return null
+  const name = link.storyteller_name || storytellerLabel(story)
+  if (hasStorytellerAnswered(link)) return { text: `✓ ${name} has started answering`, waiting: false, name }
+  const sentAt = link.shared_at || link.last_prompted_at
+  if (!sentAt) return null
+  const days = Math.floor((Date.now() - new Date(sentAt).getTime()) / 86_400_000)
+  const when = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+  return { text: `Waiting for ${name}'s first answer · sent ${when}`, waiting: true, name }
 }
 
 function openStoryteller(story: any) {
@@ -1197,6 +1233,7 @@ async function fetchStories() {
       data.map(async story => ({ ...story, progress: await getProgress(story) }))
     )
    stories.value = storiesWithProgress
+   loadStorytellerLinks(storiesWithProgress.map((s: any) => s.id))
     isFirstTimeUser.value = storiesWithProgress.length === 0
     storiesLoaded.value = true
 
