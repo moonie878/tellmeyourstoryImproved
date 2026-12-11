@@ -117,8 +117,8 @@
           </div>
           <div class="rounded-2xl border border-[#7C5C3B] bg-[#FAF7F4] p-6 text-left">
             <p class="text-xs font-semibold uppercase tracking-wider text-[#7C5C3B]">Story video export</p>
-            <p class="mt-3 text-2xl font-bold text-stone-900">£19.99</p>
-            <p class="mt-1 text-xs text-stone-500">One-time download · yours to keep and share</p>
+            <p class="mt-3 text-2xl font-bold text-stone-900">Included</p>
+            <p class="mt-1 text-xs text-stone-500">With the £17.99 Premium Keepsake and the £79 Keepsake · yours to keep and share</p>
           </div>
         </div>
         <p class="mt-4 text-xs text-stone-400">No subscription · No annual fee · Pay once, keep forever</p>
@@ -145,7 +145,7 @@
       <router-link to="/register" class="mt-8 inline-block rounded-full bg-[#C4A882] px-8 py-3 text-sm font-semibold text-[#1C1917] transition hover:opacity-90">
         Start a life story free →
       </router-link>
-      <p class="mt-4 text-xs text-[#9C7C5C]">Free to start · PDF from £3.99 · Video export £19.99 · Printed book from £21.99</p>
+      <p class="mt-4 text-xs text-[#9C7C5C]">Free to start · PDF from £3.99 · Video included from £17.99 · Printed book from £21.99</p>
     </section>
 
   </main>
@@ -157,8 +157,8 @@ import { useSeo } from '../composables/useSeo'
 const features = [
   { icon: '📝', title: 'Their answers on screen',   desc: 'Each question and answer displayed beautifully — chapter by chapter, just like the printed book.' },
   { icon: '📸', title: 'Photos throughout',         desc: 'Images added to the story appear in the video alongside the answers they relate to.' },
-  { icon: '🎵', title: 'Background music',          desc: 'Choose from gentle piano, warm strings, or soft acoustic — or upload your own music.' },
-  { icon: '🎬', title: '1080p HD quality',          desc: 'Exported as a full HD MP4 file, ready to play on any device, TV, or share via WhatsApp.' },
+  { icon: '🎵', title: 'Background music',          desc: 'Upload your own MP3: a song they loved, or any music you choose.' },
+  { icon: '🎬', title: '720p HD quality',           desc: 'Exported as a 720p HD MP4 file, ready to play on any device, TV, or share via WhatsApp.' },
   { icon: '⏱️', title: 'Custom slide duration',    desc: 'Control how long each answer stays on screen — from a quick overview to a longer watch.' },
   { icon: '✨', title: 'Elegant transitions',       desc: 'Smooth fade transitions between slides give the video a professional, cinematic feel.' },
 ]
@@ -172,7 +172,7 @@ const uses = [
 
 useSeo({
   title: 'Life Story Video UK — Their Story as a Film',
-  description: 'Turn a loved one\'s life story into a video keepsake. Their answers, photos and music, exported as 1080p HD to share or play at a celebration of life. £19.99.',
+  description: 'Turn a loved one\'s life story into a video keepsake. Their answers, photos and music, exported as an HD video to share or play at a celebration of life.',
   canonical: 'https://tellmeyourstory.uk/life-story-video',
 })
 </script>

@@ -158,7 +158,7 @@
           Someone in your family has stories like this
         </h2>
         <p class="mt-2 text-sm leading-6 text-stone-600">
-          Send your mum, dad or grandparent one question a week. They answer by talking,
+          Send your mum, dad or grandparent a link to answer at their own pace, with an optional weekly question by email. They answer by talking,
           and it becomes a book with their voice behind every QR code.
         </p>
         <div class="mt-5 flex flex-col items-center gap-3">

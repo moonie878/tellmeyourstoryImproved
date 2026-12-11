@@ -11,7 +11,7 @@
         </h1>
         <p class="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#A8A29E]">
           Storyworth is a year-long plan built around weekly emailed questions. Tell Me Your Story is a one-time payment:
-          answer at your own pace by typing or speaking, and every voice answer gets its own QR code in the printed book.
+          the storyteller answers through a private link, with no app or password, at their own pace by typing or speaking, and every voice answer gets its own QR code in the printed book.
         </p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
           <router-link
@@ -152,7 +152,7 @@
             <ul class="mt-4 space-y-2 text-xs leading-5 text-stone-600">
               <li>✓ 5 questions free, no card needed</li>
               <li>✓ Voice recording on every plan</li>
-              <li>✓ Printed softcover from {{ printFrom }} per copy, including UK delivery</li>
+              <li>✓ Printed books from {{ printFrom }}, including UK delivery</li>
               <li>✓ Every copy costs the same — order one or ten</li>
             </ul>
           </div>
@@ -252,7 +252,7 @@ const whenUs = [
 const comparison = [
   { feature: 'How you pay',             them: 'Annual plan, from £49 (top plan renews automatically)', us: 'One-time payment, from £3.99',                      usPositive: true },
   { feature: 'Try before you pay',      them: '30-day money-back guarantee',                           us: '5 questions free, no card needed',                  usPositive: true },
-  { feature: 'How questions arrive',    them: 'By email or text — weekly by default, can be changed',  us: 'In the app — answer as many as you like, any time', usPositive: false },
+  { feature: 'How questions arrive',    them: 'By email or text — weekly by default, can be changed',  us: 'A private link by email or WhatsApp, no app or password; answer any time', usPositive: true },
   { feature: 'Voice recording',         them: 'By phone call, on upgraded plans',                      us: 'Tap the microphone — on every plan, including free', usPositive: true },
   { feature: 'Hearing it in the book',  them: 'One QR code on the last page, linking to the stories online', us: 'A QR code beside every voice-recorded story',   usPositive: true },
   { feature: 'Printed book',            them: 'Hardcover included in the plan',                        us: `Softcover from ${printFrom} including UK delivery; hardcover available`, usPositive: false },
@@ -275,7 +275,7 @@ const faqs = [
   // Merged from /storyworth-vs-tellmeyourstory (now a 308 redirect here).
   {
     q: 'What is the main difference between Storyworth and Tell Me Your Story?',
-    a: 'Storyworth is an annual plan built around weekly questions by email or text, with a hardcover included and phone voice recording on upgraded plans. Tell Me Your Story is a one-time payment: you answer in the app at your own pace, voice recording is on every plan, and every recorded story gets its own QR code in the printed book.',
+    a: 'Storyworth is an annual plan built around weekly questions by email or text, with a hardcover included and phone voice recording on upgraded plans. Tell Me Your Story is a one-time payment: the storyteller answers through a private link, with no app or password, at their own pace, voice recording is on every plan, and every recorded story gets its own QR code in the printed book.',
   },
   {
     q: 'Is Storyworth available in the UK?',

@@ -62,7 +62,7 @@
               >
                 Get The Keepsake
               </button>
-              <p class="text-xs text-[#6C6460]">Extra copies £45 each</p>
+              <p class="text-xs text-[#6C6460]">Extra copies cost the same as any printed book</p>
               <p data-test="print-uk-note" class="text-xs text-[#A8A29E]">{{ PRINT_DELIVERY_NOTE }}</p>
             </div>
 
@@ -622,7 +622,7 @@ const mobilePlans = [
       'Voice recording on every answer',
       'A printed hardback, posted to you',
       'QR codes that play their voice',
-      'Extra copies £45 each',
+      'Extra copies at the same price as any printed book',
     ],
   },
   {
@@ -760,7 +760,7 @@ const faqs = [
   },
   {
   q: 'Can I record voice answers?',
-  a: 'Yes — tap the microphone button on any question and speak naturally. Your words appear live as you talk, no typing needed. The audio recording is saved alongside your written answer. Perfect for elderly parents who find typing difficult.',
+  a: 'Yes — tap the microphone button on any question and speak naturally. Your words are typed up for you when you finish speaking, no typing needed. The audio recording is saved alongside your written answer. Perfect for elderly parents who find typing difficult.',
 },
 {
   q: 'What are QR codes in the printed book?',

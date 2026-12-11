@@ -166,7 +166,7 @@ const videos: HelpVideo[] = [
     label: 'Photos',
     category: 'Features',
     title: 'Adding photos to your answers',
-    description: 'Upload photos alongside any answer to bring your memories to life. They appear in your exported book and PDF alongside the text.',
+    description: 'Upload photos alongside any answer to bring your memories to life. On the £7.99, £17.99 and £79 plans, they appear in your exported book and PDF alongside the text.',
     duration: '~1 min',
     youtubeId: '',
   },

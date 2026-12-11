@@ -40,7 +40,7 @@
                     <p>
             If you're specifically shopping for Christmas, our
             <router-link to="/christmas" class="text-[#7C5C3B] underline hover:no-underline">Christmas gift ideas page</router-link>
-            has the printed-book ordering dates alongside the ideas below.
+            has more ideas just for Christmas.
           </p>
           <p>
             Everything below does at least one of those. We've put ours first because we think it's the strongest of them, but the rest are genuinely good ideas and several cost nothing at all.

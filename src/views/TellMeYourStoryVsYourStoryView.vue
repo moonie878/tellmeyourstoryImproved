@@ -150,7 +150,7 @@
       <h2 class="font-display text-2xl font-bold text-white sm:text-3xl">Try Tell Me Your Story free</h2>
       <p class="mx-auto mt-4 max-w-lg text-sm leading-7 text-[#A8A29E]">Answer 5 questions free, no card needed. Record one answer and hear how it sounds.</p>
       <router-link to="/register" class="mt-8 inline-block rounded-full bg-[#C4A882] px-8 py-3 text-sm font-semibold text-[#1C1917] transition hover:opacity-90">Start free →</router-link>
-      <p class="mt-4 text-xs text-[#9C7C5C]">5 questions free · One-time payment · The Keepsake with hardback £79 · Printed softcover from {{ printFrom }} including UK delivery</p>
+      <p class="mt-4 text-xs text-[#9C7C5C]">5 questions free · One-time payment · The Keepsake with hardback £79 · Printed books from {{ printFrom }}, including UK delivery</p>
     </section>
 
     <!-- Related comparisons — links every comparison page to the others -->
@@ -189,7 +189,7 @@ const comparisonRows = [
   { feature: 'Change upcoming questions',     ys: '✓',                                tm: '✓ Reword, hide, choose what\'s next' },
   { feature: 'Schedule the gift email',       ys: '✓ Date and time',                  tm: '✓ Date and time (UK)' },
   { feature: 'Printed book',                  ys: 'Colour hardback, 189×246mm, up to 200 pages', tm: '6×9in hardback (Keepsake) or softcover' },
-  { feature: 'Extra copies',                  ys: '£50 each',                         tm: '£45 each (Keepsake hardback)' },
+  { feature: 'Extra copies',                  ys: '£50 each',                         tm: 'Same price as any printed book' },
   { feature: 'UK delivery',                   ys: 'Free',                             tm: 'Included in the price' },
   { feature: 'Digital PDF',                   ys: 'Not mentioned',                    tm: '✓ From £3.99' },
 ]
@@ -218,7 +218,7 @@ const deepDive = [
     title: 'Tell Me Your Story: their voice in the book',
     paras: [
       'Tell Me Your Story is built and run by Mark in Southampton. There are 100+ guided questions. Answers can be typed, or spoken and transcribed, and the recording is kept. In the printed book, every recorded answer has a QR code beside it, so someone can scan it and hear that story in their voice.',
-      'The storyteller needs no account. The family sends a link and they get one question a week by email. You can add your own questions, reword ones that haven\'t been answered, hide any that don\'t fit, and choose which question is sent next. Gift buyers can schedule the gift to be emailed to the recipient at a date and time they choose, in UK time.',
+      'The storyteller needs no account. The family sends a link and they answer at their own pace, with an optional weekly question by email. You can add your own questions, reword ones that haven\'t been answered, hide any that don\'t fit, and choose which question is sent next. Gift buyers can schedule the gift to be emailed to the recipient at a date and time they choose, in UK time.',
       `It is free to start with 5 questions and no card. After that it is one payment: from £3.99 for a digital keepsake, or £79 for the Keepsake, which includes a printed hardback and UK delivery. A printed softcover on its own starts at ${printFrom} including UK delivery. There is no phone or video recording, and our hardback is a smaller 6×9in format than YourStory's.`,
     ],
   },

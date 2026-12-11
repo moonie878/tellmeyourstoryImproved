@@ -187,7 +187,7 @@ const features = [
   { icon: '🎙️', title: 'Voice recordings', desc: 'Answer by speaking. A QR code in the printed book lets family hear their voice any time — forever.' },
   { icon: '📚', title: 'Printed keepsake book', desc: 'Professionally printed and bound. Delivered to their door. From £21.99 including UK delivery.' },
   { icon: '💷', title: 'One-time payment', desc: 'Pay once, own forever. No subscription, no annual renewal, no being locked out.' },
-  { icon: '⏱️', title: 'No pressure', desc: 'Answer one question at a time, at their own pace. No deadline, no weekly emails.' },
+  { icon: '⏱️', title: 'No pressure', desc: 'Answer one question at a time, at their own pace. No deadline, and a weekly email only if they want one.' },
   { icon: '🤍', title: 'For the whole family', desc: 'Share with siblings, grandchildren, and extended family. A gift that brings everyone together.' },
 ]
 

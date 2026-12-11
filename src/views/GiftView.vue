@@ -378,8 +378,7 @@
       <router-link
         to="/christmas-gifts-for-grandparents"
         class="font-medium text-[#7C5C3B] underline underline-offset-2"
-      >Christmas gifts for grandparents</router-link>,
-      including the last order date for printed books.
+      >Christmas gifts for grandparents</router-link>.
     </p>
   </div>
 </section>

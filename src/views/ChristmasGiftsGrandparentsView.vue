@@ -264,7 +264,7 @@ import { computed } from 'vue'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import { useSeo } from '../composables/useSeo'
 // Print cutoff date lives in lib/christmas.ts — change it there.
-import { PRINT_CUTOFF_LABEL, canStillOrderPrint } from '../lib/christmas'
+import { PRINT_CUTOFF_LABEL, canStillOrderPrint, isChristmasSeason } from '../lib/christmas'
 
 const faqs = [
   {
@@ -277,7 +277,12 @@ const faqs = [
   },
   {
     q: 'When do I need to order by for Christmas?',
-    a: `Printed books take roughly 10 to 14 days including UK delivery, so order by ${PRINT_CUTOFF_LABEL} to be safe. Digital keepsakes have no deadline at all — you can buy one on Christmas Eve and it works immediately.`,
+    // The date shows only until it passes, like the hero line above.
+    a: canStillOrderPrint()
+      ? `Printed books take roughly 10 to 14 days including UK delivery, so order by ${PRINT_CUTOFF_LABEL} to be safe. Digital keepsakes have no deadline at all — you can buy one on Christmas Eve and it works immediately.`
+      : isChristmasSeason()
+        ? 'Printed books take roughly 10 to 14 days including UK delivery, so one ordered now may not arrive by Christmas. Digital keepsakes have no deadline at all — you can buy one on Christmas Eve, it works immediately, and the printed book can follow in the new year.'
+        : 'Printed books take roughly 10 to 14 days including UK delivery, so allow for that before Christmas. Digital keepsakes have no deadline at all — you can buy one on Christmas Eve and it works immediately.',
   },
   {
     q: 'Can several of us chip in?',

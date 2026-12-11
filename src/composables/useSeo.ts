@@ -89,7 +89,7 @@ const PAGE_SEO: Record<string, SeoInput> = {
   '/christmas-gifts-for-grandparents': {
     title: 'Christmas Gifts for Grandparents: A Book With Their Voice',
     description:
-      'A Christmas gift grandparents will treasure: their life story in a printed book, with QR codes that play their voice. Order printed books by 3 December.',
+      'A Christmas gift grandparents will treasure: their life story in a printed book, with QR codes that play their voice.',
   },
   '/blog/questions-to-ask-your-parents': {
     title: '100 Questions to Ask Your Parents Before It’s Too Late',

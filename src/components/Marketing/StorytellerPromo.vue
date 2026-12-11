@@ -4,10 +4,10 @@
     <div class="mx-auto max-w-4xl rounded-[2rem] bg-[#F5F0E8] p-8 text-center sm:p-12">
       <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#86664A]">No app. No account. No password.</p>
       <h2 class="mt-3 font-display text-2xl font-bold leading-snug text-stone-900 sm:text-3xl">
-        A new question for {{ who }} every week
+        Send {{ who }} the questions
       </h2>
       <p class="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-stone-600">
-        Start the story yourself and we'll email {{ who }} one question a week. {{ capitalised }} just {{ plural ? 'tap' : 'taps' }} the link and {{ plural ? 'talk' : 'talks' }} —
+        Start the story yourself, then send {{ who }} a link to answer at their own pace, with an optional weekly question by email. {{ capitalised }} just {{ plural ? 'tap' : 'taps' }} the link and {{ plural ? 'talk' : 'talks' }} —
         we type it up, keep the recording, and it goes straight into the book. You get an email every time an answer comes in.
       </p>
       <div class="mx-auto mt-8 grid max-w-3xl gap-4 text-left sm:grid-cols-3">
@@ -46,7 +46,7 @@ const registerLink = computed(() => (props.storyType ? `/register?type=${props.s
 
 const steps = computed(() => [
   `Start ${possessive.value} story free, then tap "Send the questions".`,
-  `${capitalised.value} ${plural.value ? 'get' : 'gets'} one question a week by email — and can talk or type the answer.`,
+  `${capitalised.value} ${plural.value ? 'answer' : 'answers'} at their own pace, with an optional weekly question by email, by talking or typing.`,
   'Order a printed book with a QR code by every recorded story.',
 ])
 </script>

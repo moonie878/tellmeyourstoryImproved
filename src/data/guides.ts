@@ -82,7 +82,7 @@ export const GUIDE_GROUPS: GuideGroup[] = [
     title: 'Gift ideas',
     intro: 'Meaningful gifts for the people who say they don\'t want anything.',
     guides: [
-      { to: '/christmas', title: 'Christmas gift ideas', summary: 'Every Christmas idea in one place, with the printed-book ordering dates.' },
+      { to: '/christmas', title: 'Christmas gift ideas', summary: 'Every Christmas idea in one place.' },
       { to: '/christmas-gifts-for-grandparents', title: 'Christmas gifts for grandparents', summary: 'Their life story in their own voice — and other gifts they will keep.' },
       { to: '/meaningful-christmas-gifts', title: 'Meaningful Christmas gifts', summary: 'Ideas that get kept long after the wrapping paper is gone.' },
       { to: '/christmas-gift-for-parents-who-have-everything', title: 'Christmas gifts for parents who have everything', summary: 'When they really don\'t need more things.' },

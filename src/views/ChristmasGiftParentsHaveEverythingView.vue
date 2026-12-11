@@ -235,7 +235,7 @@ import { computed } from 'vue'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import { useSeo } from '../composables/useSeo'
 import { faqPageSchema } from '../lib/seoSchema'
-import { PRINT_CUTOFF_LABEL, canStillOrderPrint } from '../lib/christmas'
+import { PRINT_CUTOFF_LABEL, canStillOrderPrint, isChristmasSeason } from '../lib/christmas'
 
 const showDeadline = computed(() => canStillOrderPrint())
 
@@ -284,7 +284,12 @@ const faqs = [
   },
   {
     q: 'When do I need to order by for Christmas?',
-    a: `Printed books take around 10 to 14 days including UK delivery, so ${PRINT_CUTOFF_LABEL} is the safe last order date. Digital gifts have no deadline — you can buy one on Christmas Eve and share it immediately.`,
+    // The date shows only until it passes, like the hero line above.
+    a: canStillOrderPrint()
+      ? `Printed books take around 10 to 14 days including UK delivery, so ${PRINT_CUTOFF_LABEL} is the safe last order date. Digital gifts have no deadline — you can buy one on Christmas Eve and share it immediately.`
+      : isChristmasSeason()
+        ? 'Printed books take around 10 to 14 days including UK delivery, so one ordered now may not arrive by Christmas. Digital gifts have no deadline — you can buy one on Christmas Eve, share it immediately, and order the printed book in the new year.'
+        : 'Printed books take around 10 to 14 days including UK delivery, so allow for that before Christmas. Digital gifts have no deadline — you can buy one on Christmas Eve and share it immediately.',
   },
   {
     q: 'How much does it cost?',

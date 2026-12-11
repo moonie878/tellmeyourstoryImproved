@@ -203,7 +203,7 @@ const comparison = [
   { feature: 'Photos',               journal: 'Some have space to stick them in',      us: 'Add photos to any answer' },
   { feature: 'Copies',               journal: 'One — the journal itself',              us: 'Share a link with family; order as many printed copies as you like' },
   { feature: 'If it gets lost',      journal: 'The only copy is gone',                 us: 'Saved in your online account' },
-  { feature: 'Getting it to them',   journal: 'Post it or hand it over',               us: 'Send them a link by WhatsApp, text or email; no account or password, and they can get one question a week by email' },
+  { feature: 'Getting it to them',   journal: 'Post it or hand it over',               us: 'Send them a link by WhatsApp, text or email; no account or password, and they answer at their own pace, with an optional weekly question by email' },
   { feature: 'Cost',                 journal: 'Usually the cheapest option',           us: `5 questions free; one-time from £3.99; print from ${printFrom} including UK delivery` },
 ]
 

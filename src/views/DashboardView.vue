@@ -94,7 +94,7 @@
         <ol class="mt-3 space-y-2 text-sm leading-relaxed text-stone-600">
           <li>1. You'll see the first question. Type the answer, or tap the microphone and talk.</li>
           <li>2. We'll show you how it looks as a page in the book.</li>
-          <li>3. Keep going whenever you like — or send the questions to them, and we'll email one a week.</li>
+          <li>3. Keep going whenever you like — or send them a link to answer at their own pace, with an optional weekly question by email.</li>
         </ol>
       </div>
     </div>

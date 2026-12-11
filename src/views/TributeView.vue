@@ -367,7 +367,7 @@
       {{ isTier4 || hasPaid ? 'Download full video' : 'Download full video — £19.99' }}
     </p>
     <p class="btn-sub-label">
-      {{ isTier4 ? 'Included in your Full Collection plan ✦'
+      {{ isTier4 ? 'Free with the £17.99 Premium Keepsake and the £79 Keepsake ✦'
         : hasPaid ? 'Already purchased — re-generate free ✦'
         : 'We make it first — you only pay once it\'s ready' }}
     </p>

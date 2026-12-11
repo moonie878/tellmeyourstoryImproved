@@ -114,7 +114,7 @@
           <div class="rounded-2xl border border-[#E8DDD0] bg-white px-4 py-4">
             <p class="text-lg font-bold text-[#1C1917]">✦</p>
             <p class="mt-1 text-xs font-medium text-[#1C1917]">Premium feature</p>
-            <p class="mt-1 text-xs text-[#8C847E]">Included in Full Collection</p>
+            <p class="mt-1 text-xs text-[#8C847E]">Included in the £17.99 and £79 plans</p>
           </div>
         </div>
       </div>

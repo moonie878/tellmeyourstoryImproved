@@ -737,7 +737,7 @@ const whyNow = [
   },
   {
     title: 'Because the alternative costs thousands',
-    body: `A professional memoir service runs from £1,000 to £30,000. This starts at £3.99, and a printed softcover book is ${printFrom} including UK delivery. The £79 Keepsake includes a hardback.`,
+    body: `A professional memoir service runs from £1,000 to £30,000. This starts at £3.99, and printed books are from ${printFrom}, including UK delivery. The £79 Keepsake includes a hardback.`,
   },
 ]
 
@@ -747,7 +747,7 @@ const keepsakeFeatures = [
   'Photos throughout the book',
   'Voice recording on every answer',
   'A printed hardback, posted to you',
-  'Extra copies £45',
+  'Extra copies at the same price as any printed book',
 ]
 
 // Hero "Whose story?" buttons → /register?type=…
@@ -763,11 +763,11 @@ const storyOptions = [
 const howSteps = [
   {
     title: 'Choose whose story it is',
-    desc: "Mum, Dad, Nan or Grandad, a partner, or your own. Each story type has questions written for that person's life, and you can add your own questions, or reword ours. Sit down together — or send them their questions: one arrives each week, and they just tap and talk. No app or account needed.",
+    desc: "Mum, Dad, Nan or Grandad, a partner, or your own. Each story type has questions written for that person's life, and you can add your own questions, or reword ours. Sit down together, or send them a link to answer at their own pace, with an optional weekly question by email. They just tap and talk. No app or account needed.",
   },
   {
     title: 'Speak or type — we write it up',
-    desc: 'Tap the microphone and talk naturally. Your words are transcribed as you speak and the recording is kept. Start with 5 free questions, then unlock 100+ across 10 chapters, and add photos to any answer.',
+    desc: 'Tap the microphone and talk naturally. Your words are typed up for you when you finish speaking, and the recording is kept. Start with 5 free questions, then unlock 100+ across 10 chapters, and add photos to any answer.',
   },
   {
     title: 'Get a book that plays their voice',
@@ -779,7 +779,7 @@ const howSteps = [
 const faqs = [
   {
     q: 'Can Mum answer from her own home?',
-    a: "Yes. From your dashboard, tap 'Send Mum the questions' and we'll email her one question a week — or send her the link on WhatsApp. She taps it, talks or types her answer, and it goes straight into your book. She doesn't need an app, an account or a password, and you get an email each time she answers.",
+    a: "Yes. From your dashboard, tap 'Send Mum the questions' and send her the link by email or WhatsApp. She answers at her own pace, with an optional weekly question by email. She taps it, talks or types her answer, and it goes straight into your book. She doesn't need an app, an account or a password, and you get an email each time she answers.",
   },
   {
     q: 'How do the QR codes work?',
@@ -808,7 +808,7 @@ const faqs = [
   {
     id: 'own-questions',
     q: 'Can I add my own questions?',
-    a: "Yes. Add as many as you like, reword any of ours, and choose which one they get next. Great for family in-jokes, places, or the story you've always wanted to hear.",
+    a: "Yes. Add up to 50 of your own, reword any of ours, and choose which one they get next. Great for family in-jokes, places, or the story you've always wanted to hear.",
   },
   {
     q: 'Can I try it before paying?',

@@ -228,7 +228,7 @@ const giftFor = [
 useSeo({
   title: 'Christmas Gift Ideas 2026 — Give the Gift of Their Story',
   description:
-    'The Christmas gift nobody else thinks of: their life story in their own voice, printed as a keepsake book. Order printed books by 3 December.',
+    'The Christmas gift nobody else thinks of: their life story in their own voice, printed as a keepsake book.',
   canonical: 'https://tellmeyourstory.uk/christmas',
   schema: productSchema({
     path: '/christmas',

@@ -191,7 +191,7 @@ const features = [
   { icon: '📖', title: '100+ guided questions', desc: "From his earliest memories to what he wants to be remembered for, written with a dad's life in mind." },
   { icon: '🎙️', title: 'His voice, kept', desc: 'He can answer by talking. A QR code in the printed book plays each recording, so the family can hear him any time.' },
   { icon: '📚', title: 'A keepsake book', desc: 'A professionally designed PDF, or a printed book delivered to the door.' },
-  { icon: '✉️', title: 'No account needed', desc: 'You can send him a link and we email him one question a week — nothing to download or log in to.' },
+  { icon: '✉️', title: 'No account needed', desc: 'You can send him a link to answer at his own pace, with an optional weekly question by email — nothing to download or log in to.' },
   { icon: '🤍', title: 'Family can read along', desc: 'Share a link so the family can read the story as it grows.' },
   { icon: '⏱️', title: 'His pace, no pressure', desc: "Everything saves automatically. One question a day or one a month — whenever he's ready." },
 ]
@@ -228,7 +228,7 @@ const faqs: Faq[] = [
   },
   {
     q: 'Dad isn\'t good with technology. Can he still do it?',
-    a: 'Yes. He doesn\'t need an account: you can send him a link, and we email him one question a week. He can reply by typing or simply by speaking his answer.',
+    a: 'Yes. He doesn\'t need an account: you can send him a link to answer at his own pace, with an optional weekly question by email. He can reply by typing or simply by speaking his answer.',
   },
   {
     q: 'Is it a subscription?',

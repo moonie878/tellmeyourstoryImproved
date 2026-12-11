@@ -38,7 +38,7 @@
       <div class="mx-auto max-w-4xl">
         <div class="text-center mb-10">
           <p class="text-xs font-medium uppercase tracking-[0.22em] text-[#9C7C5C]">The questions</p>
-          <h2 class="mt-3 font-display text-2xl font-bold text-stone-900 sm:text-3xl">50 questions about childhood</h2>
+          <h2 class="mt-3 font-display text-2xl font-bold text-stone-900 sm:text-3xl">90 questions about childhood</h2>
         </div>
         <div class="grid gap-5 sm:grid-cols-2">
           <div v-for="category in categories" :key="category.title" class="rounded-2xl bg-white p-6">

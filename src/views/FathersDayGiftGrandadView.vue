@@ -167,7 +167,7 @@ const features = [
   { icon: '📖', title: '100+ guided questions', desc: 'Written for his life — childhood, work, adventures, family, and the wisdom he wants to pass on.' },
   { icon: '🎙️', title: 'His voice, preserved', desc: 'Answer by speaking. A QR code in the printed book lets the family hear him tell the story himself — forever.' },
   { icon: '📚', title: 'Printed keepsake book', desc: 'Professionally printed and bound. Delivered to his door. From £21.99 including UK delivery.' },
-  { icon: '⏱️', title: 'At his own pace', desc: 'No weekly email pressure. Answer one question at a time, whenever he feels like it.' },
+  { icon: '⏱️', title: 'At his own pace', desc: 'A weekly email only if he wants one. Answer one question at a time, whenever he feels like it.' },
   { icon: '✨', title: 'Simple to use', desc: 'Works on any phone, tablet, or computer. Simple enough for any grandad.' },
   { icon: '🤍', title: 'For the whole family', desc: 'The grandchildren, the cousins, the whole family can read along as the story grows.' },
 ]
