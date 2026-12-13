@@ -11,7 +11,7 @@
         v-if="together && !loading && !notFound"
         class="sticky top-0 z-10 -mx-4 -mt-8 mb-6 flex items-center justify-between gap-3 bg-[#1C1917] px-4 py-3 text-white sm:-mt-12"
       >
-        <p class="text-sm">Answering together with {{ data.storytellerName }}</p>
+        <p class="text-sm">Answering together{{ data.storytellerName ? ` with ${data.storytellerName}` : '' }}</p>
         <router-link
           v-if="returnTo"
           :to="returnTo"
@@ -49,10 +49,10 @@
 
       <!-- Free limit reached -->
       <div v-else-if="limitReached" class="mt-10 rounded-3xl bg-white p-8 text-center shadow-sm">
-        <h1 class="font-display text-2xl font-bold text-stone-900">Thank you, {{ data.storytellerName }}</h1>
+        <h1 class="font-display text-2xl font-bold text-stone-900">Thank you{{ data.storytellerName ? `, ${data.storytellerName}` : '' }}</h1>
         <p class="mt-3 text-lg leading-relaxed text-stone-600">
-          You've answered all the questions that are open for now. We'll let {{ data.fromName }} know — they can
-          open up the rest whenever they're ready.
+          You've answered the free questions — {{ data.fromName || 'the person who sent you this link' }} just needs to
+          unlock the rest so you can carry on. We've let them know.
         </p>
       </div>
 
@@ -60,7 +60,7 @@
       <div v-else-if="!current" class="mt-10 rounded-3xl bg-white p-8 text-center shadow-sm">
         <h1 class="font-display text-2xl font-bold text-stone-900">You've answered every question</h1>
         <p class="mt-3 text-lg leading-relaxed text-stone-600">
-          Thank you, {{ data.storytellerName }}. {{ data.fromName }} is going to treasure these.
+          Thank you{{ data.storytellerName ? `, ${data.storytellerName}` : '' }}. {{ data.fromName }} is going to treasure these.
         </p>
       </div>
 
@@ -77,11 +77,11 @@
           v-if="together && returnTo && answeredThisVisit > 0"
           class="mt-6 rounded-2xl border border-[#E8DDD0] bg-white p-4 text-center"
         >
-          <p class="text-base text-stone-700">Lovely. Want {{ data.storytellerName }} to carry on without you?</p>
+          <p class="text-base text-stone-700">Lovely. Want {{ data.storytellerName || 'them' }} to carry on without you?</p>
           <router-link
             :to="`${returnTo}?invite=1`"
             class="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-[#7C5C3B] px-5 text-sm font-semibold text-[#7C5C3B]"
-          >Send {{ data.storytellerName }} the link</router-link>
+          >Send {{ data.storytellerName || 'them' }} the link</router-link>
         </div>
 
         <StorytellerQuestionCard

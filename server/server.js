@@ -1976,6 +1976,78 @@ async function notifyOwnerOfAnswer(link, ctx, sectionId, answer) {
   }
 }
 
+/** She / he / they, from the story type. Anything else (life, someone else) is "they". */
+function storytellerPronoun(storyType) {
+  if (storyType === 'mum' || storyType === 'grandma') return 'she'
+  if (storyType === 'dad' || storyType === 'grandad') return 'he'
+  return 'they'
+}
+
+/** The storyteller's name, or a neutral word when the family didn't give one. */
+function storytellerDisplayName(link, fallback = 'Your storyteller') {
+  const name = String(link.storyteller_name || '').trim()
+  return name && name !== 'them' ? name : fallback
+}
+
+/**
+ * Service email to the buyer, once per storyteller link, when the shared free
+ * answers run out and the storyteller can't carry on. Never sent to the
+ * storyteller, and sent whatever their marketing choice (it's about their
+ * story, with no offer in it). The nurture_emails row is claimed before
+ * sending so two answers at once can't send it twice.
+ */
+async function notifyOwnerOfFreeLimit(link, ctx) {
+  const emailType = `storyteller_limit:${link.id}`
+  try {
+    if (ctx.paid || !ctx.project) return
+    const userId = ctx.project.user_id
+    const { data: sent } = await supabaseAdmin.from('nurture_emails').select('id')
+      .eq('user_id', userId).eq('email_type', emailType).limit(1)
+    if (sent && sent.length) return
+    const { data: claimed, error: claimErr } = await supabaseAdmin.from('nurture_emails')
+      .insert({ user_id: userId, email_type: emailType }).select('id').single()
+    if (claimErr || !claimed) return
+
+    const { data } = await supabaseAdmin.auth.admin.getUserById(userId)
+    const owner = data?.user
+    if (!owner?.email) return
+
+    const name = storytellerDisplayName(link)
+    const pronoun = storytellerPronoun(ctx.project.story_type)
+    const subject = `${name} has used the free questions — unlock the rest so ${pronoun} can keep going`
+    const who = escapeHtml(name)
+    const whoMid = escapeHtml(storytellerDisplayName(link, 'your storyteller'))
+    try {
+      await resend.emails.send({
+        from: 'Tell Me Your Story <mark-griffiths@tellmeyourstory.uk>',
+        to: owner.email,
+        subject,
+        html: `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin: 0;">
+        <div style="font-family: Georgia, serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+          <h1 style="font-size: 22px; color: #1C1917;">${who} has used the free questions</h1>
+          <p style="font-size: 16px; color: #3C3530; line-height: 1.7;">
+            ${who} has answered the ${STORYTELLER_FREE_LIMIT} free questions in “${escapeHtml(ctx.project.title || 'your story')}”.
+            To let ${pronoun === 'they' ? 'them' : pronoun === 'she' ? 'her' : 'him'} carry on, unlock the rest of the questions.
+            ${who}'s page says we've let you know, and ${pronoun} won't be asked to pay anything.
+          </p>
+          <div style="margin: 28px 0; text-align: center;">
+            <a href="${SITE_URL}/story/${ctx.project.id}" style="display: inline-block; background: #7C5C3B; color: white; padding: 12px 32px; border-radius: 100px; font-size: 14px; text-decoration: none; font-weight: 500;">Unlock the rest</a>
+          </div>
+          <p style="font-size: 12px; color: #8C847E;">You're getting this because you invited ${whoMid} to answer questions in your story. We only send it once.</p>
+        </div>
+</body></html>`,
+      })
+    } catch (err) {
+      // Not sent: free the claim so the next answer or visit tries again.
+      await supabaseAdmin.from('nurture_emails').delete().eq('id', claimed.id)
+      throw err
+    }
+  } catch (err) {
+    console.error('Free-limit email error:', err.message)
+  }
+}
+
 // Load the storyteller page
 app.get('/storyteller/:token', async (req, res) => {
   try {
@@ -1985,14 +2057,17 @@ app.get('/storyteller/:token', async (req, res) => {
     const ctx = await storytellerContext(link)
     if (!ctx.project) return res.status(404).json({ error: 'Story not found' })
 
+    const limitReached = storytellerLimitReached(ctx)
+    if (limitReached) notifyOwnerOfFreeLimit(link, ctx) // once per link; don't make the page wait
+
     res.json({
-      storytellerName: link.storyteller_name,
+      storytellerName: storytellerDisplayName(link, ''),
       fromName: link.from_name,
       storyTitle: ctx.project.title,
       paused: link.paused,
       hasEmail: !!link.storyteller_email,
       answeredCount: ctx.answeredCount,
-      limitReached: storytellerLimitReached(ctx),
+      limitReached,
       freeLimit: ctx.paid ? null : STORYTELLER_FREE_LIMIT,
       questions: ctx.sections.map((s) => ({
         id: s.id,
@@ -2067,7 +2142,10 @@ app.post('/storyteller/:token/answer', async (req, res) => {
     const ctx = await storytellerContext(link)
     const section = ctx.sections.find((s) => s.id === sectionId)
     if (!section) return res.status(400).json({ error: 'Unknown question' })
-    if (storytellerLimitReached(ctx, sectionId)) return res.status(402).json({ error: 'limit', limitReached: true })
+    if (storytellerLimitReached(ctx, sectionId)) {
+      notifyOwnerOfFreeLimit(link, ctx)
+      return res.status(402).json({ error: 'limit', limitReached: true })
+    }
 
     // Store the question with the answer. section.question is already the
     // wording an existing answer was given under, if there is one.
@@ -2095,10 +2173,13 @@ app.post('/storyteller/:token/answer', async (req, res) => {
         .then(({ error: e }) => { if (e) console.warn('first_answered_at not set:', e.message) })
     }
 
+    const nowAtLimit = !ctx.paid && answeredCount >= STORYTELLER_FREE_LIMIT
+    if (nowAtLimit) notifyOwnerOfFreeLimit(link, ctx)
+
     res.json({
       ok: true,
       answeredCount,
-      limitReached: !ctx.paid && answeredCount >= STORYTELLER_FREE_LIMIT,
+      limitReached: nowAtLimit,
     })
   } catch (err) {
     console.error('Storyteller answer error:', err.message)
@@ -2116,7 +2197,10 @@ app.post('/storyteller/:token/recording', upload.single('audio'), async (req, re
     const { sectionId, transcript = '', durationSeconds = '0' } = req.body || {}
     const ctx = await storytellerContext(link)
     if (!ctx.sections.some((s) => s.id === sectionId)) return res.status(400).json({ error: 'Unknown question' })
-    if (storytellerLimitReached(ctx, sectionId)) return res.status(402).json({ error: 'limit', limitReached: true })
+    if (storytellerLimitReached(ctx, sectionId)) {
+      notifyOwnerOfFreeLimit(link, ctx)
+      return res.status(402).json({ error: 'limit', limitReached: true })
+    }
 
     const type = req.file.mimetype || 'audio/mp4'
        const { publicUrl } = await storeRecording({
