@@ -6,3 +6,7 @@ server/.env
 scripts/output/
 cover-*.pdf
 *.zip
+
+# Launch videos and raw phone footage: kept locally, never committed
+docs/launch-2026-12/videos/
+docs/launch-2026-12/footage/
