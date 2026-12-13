@@ -986,7 +986,10 @@ async function checkPaymentStatus() {
   const paymentStatus = route.query.payment
   if (paymentStatus === 'success') {
     await loadUserAccess()
-    paymentMessage.value = hasImageExportAccess.value ? 'Payment successful! Image export is now unlocked.' : 'Payment successful! Your export is now unlocked.'
+    // plan=keepsake comes from the £79 checkout's success URL (server.js).
+    paymentMessage.value = route.query.plan === 'keepsake'
+      ? 'Payment successful! Your hardback is included — order it when your story is ready.'
+      : hasImageExportAccess.value ? 'Payment successful! Image export is now unlocked.' : 'Payment successful! Your export is now unlocked.'
     cancelMessage.value = ''
   }
   if (paymentStatus === 'cancelled') {
