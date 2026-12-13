@@ -215,7 +215,7 @@ const saveError = ref('')
 const notice = ref('')
 const justSaved = ref(false)
 
-const voice = useVoiceRecording()
+const voice = useVoiceRecording({ storytellerToken: token })
 const recordedBlob = ref<Blob | null>(null)
 let recordedDuration = 0
 let recordedTranscript = ''

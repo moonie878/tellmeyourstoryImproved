@@ -410,6 +410,7 @@
 import { ref, watch, nextTick, onUnmounted, computed } from 'vue'
 import type { StorySection } from '../../types/story'
 import { useVoiceRecording } from '../../lib/useVoiceRecording_whisper'
+import { authHeaders } from '../../lib/authHeaders'
 import type { VoiceRecording } from '../../lib/useVoiceRecording_whisper'
 import QRCode from 'qrcode'
 import { supabase } from '../../lib/supabase'
@@ -496,13 +497,13 @@ async function fetchWritingAssist(mode: 'start' | 'expand') {
   writingAssistSuggestions.value = []
   writingAssistError.value = ''
   try {
-    const response = await fetch('https://tellmeyourstoryimproved.onrender.com/writing-assist', {
+    const response = await fetch(`${import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'}/writing-assist`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ question: props.section.question, answer: props.section.answer || '', mode }),
     })
     const data = await response.json()
-    if (!response.ok || !data.suggestions) { writingAssistError.value = 'Could not load suggestions. Please try again.'; return }
+    if (!response.ok || !data.suggestions) { writingAssistError.value = data.rateLimited ? data.error : 'Could not load suggestions. Please try again.'; return }
     writingAssistSuggestions.value = data.suggestions
   } catch {
     writingAssistError.value = 'Could not reach the writing assistant. Please try again.'

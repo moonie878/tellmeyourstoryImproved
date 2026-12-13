@@ -1,3 +1,4 @@
+import { authHeaders } from '../lib/authHeaders'
 // useLuluCoverDimensions.ts
 //
 // Fetches the exact cover width/height Lulu expects for a given
@@ -29,7 +30,7 @@ export async function fetchLuluCoverDimensions(
 
   const response = await fetch(`${API_BASE_URL}/lulu-cover-dimensions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       pod_package_id: podPackageId,
       interior_page_count: pageCount,

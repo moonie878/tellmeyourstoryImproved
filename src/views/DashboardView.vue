@@ -569,6 +569,7 @@
 import { ref, onMounted, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '../lib/supabase'
+import { authHeaders } from '../lib/authHeaders'
 import { loadQuestionList, toSection } from '../lib/questionList'
 import { track } from '../lib/analytics'
 import { hasStorytellerAnswered, type StorytellerLink } from '../lib/storytellerInvite'
@@ -1133,7 +1134,7 @@ let luluSpine: number
 
 const dimsResponse = await fetch(`${API_BASE}/lulu-cover-dimensions`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: await authHeaders({ 'Content-Type': 'application/json' }),
   body: JSON.stringify({
     pod_package_id:      podId,
     interior_page_count: actualPageCount,

@@ -2376,7 +2376,8 @@ app.get('/cron/storyteller-prompts', async (req, res) => {
 })
 
 // ─── Transcribe ───────────────────────────────────────────────────────────────
-app.post('/transcribe', upload.single('audio'), async (req, res) => {
+/** Sends an uploaded recording to Groq Whisper and answers with the text. */
+async function transcribeUpload(req, res) {
   try {
     if (!req.file) return res.status(400).json({ error: 'No audio file provided' })
     if (!process.env.GROQ_API_KEY) return res.status(500).json({ error: 'Transcription not configured' })
@@ -2396,11 +2397,32 @@ app.post('/transcribe', upload.single('audio'), async (req, res) => {
     console.error('Transcribe error:', err.message)
     res.status(500).json({ error: 'Transcription failed' })
   }
-})
+}
+
+// Signed-in users (the editor and onboarding). Sign-in is checked before the
+// upload is read, so an anonymous caller can't even send the file.
+app.post('/transcribe', async (req, res, next) => {
+  const user = await security.requireSignedIn(supabaseAdmin, req, res)
+  if (!user) return
+  if (security.rateLimited(res, 'transcribe', user.id)) return
+  next()
+}, upload.single('audio'), transcribeUpload)
+
+// The storyteller page has no account: a valid storyteller link is the key.
+app.post('/storyteller/:token/transcribe', async (req, res, next) => {
+  const link = await getStorytellerLink(req.params.token)
+  if (!link) return res.status(404).json({ error: 'Link not found' })
+  if (security.rateLimited(res, 'storyteller-transcribe', link.id)) return
+  next()
+}, upload.single('audio'), transcribeUpload)
 
 // ─── Writing assist ───────────────────────────────────────────────────────────
 app.post('/writing-assist', async (req, res) => {
   try {
+    const user = await security.requireSignedIn(supabaseAdmin, req, res)
+    if (!user) return
+    if (security.rateLimited(res, 'writing-assist', user.id)) return
+
     const { question, answer, mode } = req.body
 
     if (!question) return res.status(400).json({ error: 'Question is required' })
@@ -3113,40 +3135,15 @@ await addToResendContacts(gift.recipient_email, gift.recipient_name)
 })
 
 // ─── Lulu endpoints ───────────────────────────────────────────────────────────
-app.post('/lulu-shipping-cost', async (req, res) => {
-  try {
-    const token    = await getLuluAccessToken()
-    const response = await fetch(`${LULU_API_URL}/print-job-cost-calculations/`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(req.body),
-    })
-    const text = await response.text()
-    res.status(response.status).json(JSON.parse(text))
-  } catch (err) {
-    console.error('Lulu shipping cost error:', err.message)
-    res.status(500).json({ error: err.message })
-  }
-})
-
-app.post('/lulu-shipping-options', async (req, res) => {
-  try {
-    const token    = await getLuluAccessToken()
-    const response = await fetch(`${LULU_API_URL}/shipping-options/`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(req.body),
-    })
-    const text = await response.text()
-    res.status(response.status).json(JSON.parse(text))
-  } catch (err) {
-    console.error('Shipping options error:', err.message)
-    res.status(500).json({ error: err.message })
-  }
-})
-
+// Every Lulu call needs a signed-in user and counts towards their hourly limit.
+// (The unused shipping-cost, shipping-options, validate-interior and
+// validate-cover proxies were removed in December 2026.)
 app.post('/lulu-print-job', async (req, res) => {
   try {
+    const user = await security.requireSignedIn(supabaseAdmin, req, res)
+    if (!user) return
+    if (security.rateLimited(res, 'lulu', user.id)) return
+
     const body  = req.body || {}
 
     // Every print job must be backed by a paid print checkout that hasn't been
@@ -3195,6 +3192,11 @@ app.post('/lulu-print-job', async (req, res) => {
       if (meta.luluJobId) {
         return res.status(409).json({ error: 'This order has already been sent to print', id: meta.luluJobId })
       }
+    }
+
+    // Only the person who paid can send their book to print.
+    if (!meta.userId || meta.userId !== user.id) {
+      return res.status(403).json({ error: 'This order belongs to a different account. Please sign in as the person who paid.' })
     }
 
     const items = Array.isArray(body.line_items) ? body.line_items : []
@@ -3330,6 +3332,19 @@ app.post('/lulu-print-job', async (req, res) => {
 
 app.get('/lulu-print-job-status/:id', async (req, res) => {
   try {
+    const user = await security.requireSignedIn(supabaseAdmin, req, res)
+    if (!user) return
+    if (security.rateLimited(res, 'lulu', user.id)) return
+
+    // Only the person who ordered the book can ask about it.
+    const { data: order } = await supabaseAdmin
+      .from('print_orders')
+      .select('id')
+      .eq('lulu_print_job_id', String(req.params.id))
+      .eq('user_id', user.id)
+      .maybeSingle()
+    if (!order) return res.status(404).json({ error: 'Order not found' })
+
     const token    = await getLuluAccessToken()
     const response = await fetch(`${LULU_API_URL}/print-jobs/${req.params.id}/`, {
       headers: { 'Authorization': `Bearer ${token}` },
@@ -3376,6 +3391,10 @@ app.post('/lulu-print-job-cancel/:id', async (req, res) => {
 
 app.post('/lulu-cover-dimensions', async (req, res) => {
   try {
+    const user = await security.requireSignedIn(supabaseAdmin, req, res)
+    if (!user) return
+    if (security.rateLimited(res, 'lulu', user.id)) return
+
     const token    = await getLuluAccessToken()
     const response = await fetch(`${LULU_API_URL}/cover-dimensions/`, {
       method: 'POST',
@@ -3390,54 +3409,6 @@ app.post('/lulu-cover-dimensions', async (req, res) => {
     res.status(response.status).send(text)
   } catch (err) {
     console.error('Cover dimensions error:', err.message)
-    res.status(500).json({ error: err.message })
-  }
-})
-
-app.post('/lulu-validate-interior', async (req, res) => {
-  try {
-    const token          = await getLuluAccessToken()
-    const submitResponse = await fetch(`${LULU_API_URL}/validate-interior/`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source_url: req.body.source_url }),
-    })
-    const submitText = await submitResponse.text()
-    if (!submitResponse.ok) return res.status(submitResponse.status).send(submitText)
-
-    const { id } = JSON.parse(submitText)
-    await new Promise(resolve => setTimeout(resolve, 8000))
-
-    const resultResponse = await fetch(`${LULU_API_URL}/validate-interior/${id}/`, {
-      headers: { 'Authorization': `Bearer ${token}` },
-    })
-    res.status(resultResponse.status).send(await resultResponse.text())
-  } catch (err) {
-    console.error('Validation error:', err.message)
-    res.status(500).json({ error: err.message })
-  }
-})
-
-app.post('/lulu-validate-cover', async (req, res) => {
-  try {
-    const token          = await getLuluAccessToken()
-    const { source_url, interior_page_count = 36 } = req.body
-    const submitResponse = await fetch(`${LULU_API_URL}/validate-cover/`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source_url, pod_package_id: '0600X0900.FC.STD.PB.060UW444.MXX', interior_page_count }),
-    })
-    const submitText = await submitResponse.text()
-    if (!submitResponse.ok) return res.status(submitResponse.status).send(submitText)
-
-    const { id } = JSON.parse(submitText)
-    await new Promise(resolve => setTimeout(resolve, 15000))
-
-    const resultResponse = await fetch(`${LULU_API_URL}/validate-cover/${id}/`, {
-      headers: { 'Authorization': `Bearer ${token}` },
-    })
-    res.status(resultResponse.status).send(await resultResponse.text())
-  } catch (err) {
     res.status(500).json({ error: err.message })
   }
 })

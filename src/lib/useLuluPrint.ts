@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { supabase } from './supabase'
+import { authHeaders } from './authHeaders'
 
 export interface ShippingAddress {
   name: string
@@ -129,7 +130,7 @@ if (photoBookUrl) {
 
       const response = await fetch(`${BACKEND_URL}/lulu-print-job`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           contact_email: shippingAddress.email,
           external_id:   stripePaymentId,
@@ -195,7 +196,7 @@ if (photoBookUrl) {
   }
 
   async function getPrintJobStatus(luluPrintJobId: string) {
-    const response = await fetch(`${BACKEND_URL}/lulu-print-job-status/${luluPrintJobId}`)
+    const response = await fetch(`${BACKEND_URL}/lulu-print-job-status/${luluPrintJobId}`, { headers: await authHeaders() })
     if (!response.ok) throw new Error(`Status check failed: ${response.status}`)
     return response.json()
   }

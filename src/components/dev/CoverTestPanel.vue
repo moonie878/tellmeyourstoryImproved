@@ -89,6 +89,7 @@ import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { generateCoverPDF, resolveSpineMm, type BindingType } from '../../lib/generateCoverPDF'
 import { EDGE_ALLOWANCE } from '../../lib/coverSpec'
+import { authHeaders } from '../../lib/authHeaders'
 
 const POD_IDS: Record<BindingType, string> = {
   softcover:  '0600X0900.FC.STD.PB.060UW444.MXX',
@@ -151,7 +152,7 @@ async function run() {
     // Same endpoint the real print flow uses, so this tests the real numbers.
     const res = await fetch(`${API_BASE_URL}/lulu-cover-dimensions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         pod_package_id: podId,
         interior_page_count: pageCount.value,

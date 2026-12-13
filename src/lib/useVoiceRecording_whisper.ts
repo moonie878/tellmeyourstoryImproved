@@ -16,6 +16,7 @@
 
 import { ref } from 'vue'
 import { supabase } from './supabase'
+import { authHeaders } from './authHeaders'
 
 const SERVER_URL =
   import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'
@@ -74,7 +75,12 @@ const MESSAGES: Record<Exclude<RecordingErrorCode, ''>, string> = {
   unknown: 'Something went wrong with the microphone. Please try again.',
 }
 
-export function useVoiceRecording() {
+/**
+ * storytellerToken: on the storyteller page (no account) transcription goes
+ * through /storyteller/<token>/transcribe; everywhere else /transcribe with the
+ * signed-in user's token.
+ */
+export function useVoiceRecording(options: { storytellerToken?: string } = {}) {
   const isRecording     = ref(false)
   const isTranscribing  = ref(false)
   const isSaving        = ref(false)
@@ -228,7 +234,11 @@ export function useVoiceRecording() {
       const form = new FormData()
       form.append('audio', blob, `recording.${extensionFor(blob.type)}`)
 
-      const response = await fetch(`${SERVER_URL}/transcribe`, { method: 'POST', body: form })
+      const url = options.storytellerToken
+        ? `${SERVER_URL}/storyteller/${encodeURIComponent(options.storytellerToken)}/transcribe`
+        : `${SERVER_URL}/transcribe`
+      const headers = options.storytellerToken ? {} : await authHeaders()
+      const response = await fetch(url, { method: 'POST', body: form, headers })
 
       if (response.ok) {
         const data = await response.json()
