@@ -147,6 +147,8 @@
                 <template v-else-if="selectedPlan">Click it and you'll go straight to checkout for {{ selectedPlan.name }}.</template>
                 <template v-else>Click it and you're good to go.</template>
               </p>
+              <p class="mt-2 text-xs text-[#5C534E]">Nothing there? Check your junk folder, or send it again.</p>
+              <ResendConfirmation :email="email" :redirect-path="getRedirectPath()" source="register_page" />
             </template>
             <p v-else-if="giftToken" class="mt-1 text-xs text-[#5C534E]">
               Redirecting you to redeem your gift…
@@ -222,6 +224,8 @@ import { getCurrentUtmData } from '../lib/utm'
 import { useRoute, useRouter } from 'vue-router'
 import { isValidStoryType, savePendingStoryType } from '../lib/pendingStoryTypes'
 import { PRINT_DELIVERY_NOTE } from '../lib/printPricing'
+import { safeRedirect } from '../lib/authFlow'
+import ResendConfirmation from '../components/auth/ResendConfirmation.vue'
 
 const email = ref('')
 const password = ref('')
@@ -294,6 +298,7 @@ watch(
 const loginRoute = computed(() => {
   const params: string[] = []
   if (giftToken) params.push(`gift=${giftToken}`)
+  else if (redirectPath) params.push(`redirect=${encodeURIComponent(redirectPath)}`)
   if (planKey.value) params.push(`plan=${planKey.value}`)
   if (storyType.value) params.push(`type=${storyType.value}`)
   return params.length ? `/login?${params.join('&')}` : '/login'
@@ -346,8 +351,12 @@ function validateAll(): boolean {
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 // Build the post-signup redirect based on context
+/** Where they were going before being sent here (same-site paths only). */
+const redirectPath = safeRedirect(route.query.redirect)
+
 function getRedirectPath() {
   if (giftToken) return `/gift/redeem/${giftToken}`
+  if (redirectPath) return redirectPath
   const params = new URLSearchParams()
   if (planKey.value) params.set('plan', planKey.value)
   if (storyType.value) params.set('type', storyType.value)

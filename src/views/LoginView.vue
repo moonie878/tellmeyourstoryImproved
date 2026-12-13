@@ -67,7 +67,13 @@
           </div>
 
           
-          <p v-if="errorMessage" class="text-sm text-red-600">{{ errorMessage }}</p>
+          <div v-if="notConfirmed" class="rounded-2xl bg-[#F5F0E8] px-5 py-4 text-center" role="alert">
+            <p class="text-sm text-[#1C1917]">
+              Please confirm your email first. We sent a link to <strong class="break-all">{{ notConfirmed }}</strong> when you signed up.
+            </p>
+            <ResendConfirmation :email="notConfirmed" :redirect-path="afterLoginPath" source="login_page" />
+          </div>
+          <p v-else-if="errorMessage" class="text-sm text-red-600">{{ errorMessage }}</p>
 
           <button
             @click="handleLogin"
@@ -90,7 +96,7 @@
       <p class="mt-5 text-center text-sm text-[#8C847E]">
   Don't have an account?
   <router-link
-    :to="giftToken ? `/register?gift=${giftToken}` : planKey ? `/register?plan=${planKey}` : '/register'"
+    :to="registerRoute"
     class="font-medium text-[#1C1917] hover:underline"
   >Sign up free</router-link>
 </p>
@@ -100,12 +106,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { supabase } from '../lib/supabase'
 import { useRoute, useRouter } from 'vue-router'
 
 import { track } from '../lib/analytics'
 import { posthog } from '../lib/posthog'
+import { safeRedirect, isEmailNotConfirmed } from '../lib/authFlow'
+import ResendConfirmation from '../components/auth/ResendConfirmation.vue'
 
 
 const email = ref('')
@@ -117,6 +125,26 @@ const route     = useRoute()
 const router    = useRouter()
 const giftToken = route.query.gift as string | undefined
 const planKey = route.query.plan as string | undefined
+/** Where they were going before being asked to log in (same-site paths only). */
+const redirectPath = safeRedirect(route.query.redirect)
+/** Set to the address when the account exists but the email isn't confirmed yet. */
+const notConfirmed = ref('')
+
+// A gift link wins, then where they were going, then a chosen plan.
+const afterLoginPath = computed(() => {
+  if (giftToken) return `/gift/redeem/${giftToken}`
+  if (redirectPath) return redirectPath
+  if (planKey) return `/dashboard?plan=${planKey}`
+  return '/dashboard'
+})
+
+const registerRoute = computed(() => {
+  if (giftToken) return { path: '/register', query: { gift: giftToken } }
+  const query: Record<string, string> = {}
+  if (redirectPath) query.redirect = redirectPath
+  if (planKey) query.plan = planKey
+  return { path: '/register', query }
+})
 
 const slowConnection = ref(false)
 
@@ -125,9 +153,7 @@ let slowTimer: ReturnType<typeof setTimeout> | null = null
 async function handleGoogleLogin() {
   googleLoading.value = true
 
-  let redirectTo = 'https://tellmeyourstory.uk/dashboard'
-  if (giftToken)  redirectTo = `https://tellmeyourstory.uk/gift/redeem/${giftToken}`
-  else if (planKey) redirectTo = `https://tellmeyourstory.uk/dashboard?plan=${planKey}`
+  const redirectTo = `https://tellmeyourstory.uk${afterLoginPath.value}`
 
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -142,6 +168,7 @@ async function handleGoogleLogin() {
 async function handleLogin() {
   loading.value = true
   errorMessage.value = ''
+  notConfirmed.value = ''
   slowConnection.value = false
 
   slowTimer = setTimeout(() => {
@@ -154,7 +181,10 @@ async function handleLogin() {
       password: password.value,
     })
 
-    if (error) {
+    if (isEmailNotConfirmed(error)) {
+      notConfirmed.value = email.value.trim()
+      track('login_email_not_confirmed', { source: 'login_page' })
+    } else if (error) {
       errorMessage.value = error.message
     } else {
       email.value = ''
@@ -167,13 +197,7 @@ async function handleLogin() {
         posthog.identify(user.id, { email: user.email })
       }
 
-      if (giftToken) {
-  router.push(`/gift/redeem/${giftToken}`)
-} else if (planKey) {
-  router.push(`/dashboard?plan=${planKey}`)
-} else {
-  router.push('/dashboard')
-}
+      router.push(afterLoginPath.value)
     }
   } catch (err) {
     errorMessage.value = 'Something went wrong. Please try again.'
