@@ -6,6 +6,7 @@ const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
 const printOrders = require('./printOrders')
 const security = require('./security')
+const writingAssist = require('./writingAssist')
 const { mountMail } = require('./mail')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
@@ -2501,6 +2502,8 @@ app.post('/storyteller/:token/transcribe', async (req, res, next) => {
 }, upload.single('audio'), transcribeUpload)
 
 // ─── Writing assist ───────────────────────────────────────────────────────────
+const WRITING_ASSIST_SORRY = "We couldn't come up with suggestions just now. Please try again in a moment."
+
 app.post('/writing-assist', async (req, res) => {
   try {
     const user = await security.requireSignedIn(supabaseAdmin, req, res)
@@ -2526,27 +2529,13 @@ Their answer so far: "${answer}"
 Give them 3 short, specific prompts to help them add more in their own words. Reference something specific from their answer. Do NOT rewrite it for them.
 Rules: Each prompt is a gentle question or suggestion, 1 sentence max. Warm and personal tone. Return ONLY a JSON array of 3 strings, no other text.`
 
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: 'openai/gpt-oss-20b', messages: [{ role: 'user', content: prompt }], temperature: 0.7, max_tokens: 300 }),
-    })
-
-    if (!response.ok) {
-      console.error('Groq error:', await response.text())
-      return res.status(500).json({ error: 'Writing assist failed' })
-    }
-
-    const data     = await response.json()
-    const raw      = data.choices?.[0]?.message?.content || '[]'
-    const cleaned  = raw.replace(/```json|```/g, '').trim()
-    const suggestions = JSON.parse(cleaned)
-
-    if (!Array.isArray(suggestions)) return res.status(500).json({ error: 'Unexpected response format' })
-    res.json({ suggestions })
+    // Retries once if the reply is cut off or unreadable (server/writingAssist.js).
+    const result = await writingAssist.getSuggestions({ prompt, apiKey: process.env.GROQ_API_KEY })
+    if (result.suggestions) return res.json({ suggestions: result.suggestions })
+    res.status(503).json({ error: WRITING_ASSIST_SORRY })
   } catch (err) {
     console.error('Writing assist error:', err.message)
-    res.status(500).json({ error: err.message })
+    res.status(500).json({ error: WRITING_ASSIST_SORRY })
   }
 })
 

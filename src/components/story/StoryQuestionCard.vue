@@ -503,7 +503,9 @@ async function fetchWritingAssist(mode: 'start' | 'expand') {
       body: JSON.stringify({ question: props.section.question, answer: props.section.answer || '', mode }),
     })
     const data = await response.json()
-    if (!response.ok || !data.suggestions) { writingAssistError.value = data.rateLimited ? data.error : 'Could not load suggestions. Please try again.'; return }
+    // 429 (used a lot this hour) and 503 (no usable reply after a retry) carry a message written for people.
+    const friendly = (response.status === 429 || response.status === 503) && typeof data.error === 'string'
+    if (!response.ok || !data.suggestions) { writingAssistError.value = friendly ? data.error : "We couldn't come up with suggestions just now. Please try again in a moment."; return }
     writingAssistSuggestions.value = data.suggestions
   } catch {
     writingAssistError.value = 'Could not reach the writing assistant. Please try again.'
