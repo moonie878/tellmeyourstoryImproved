@@ -128,6 +128,41 @@
         </section>
       </template>
 
+      <!-- Print orders: every paid book, including ones still waiting for an address -->
+      <section v-if="!loading && !error" class="panel" data-test="admin-print-orders">
+        <h2 class="panel-title">Print orders</h2>
+        <p v-if="printError" class="state state-error">{{ printError }}</p>
+        <div v-else-if="printOrders" class="scroller">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th class="nowrap">Paid</th>
+                <th>Book</th>
+                <th class="fill">Status</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="o in printOrders" :key="o.id">
+                <td class="nowrap muted">{{ o.paid_at ? dateLabel(o.paid_at) : '—' }}</td>
+                <td>
+                  {{ o.story || '—' }}
+                  <span v-if="o.book" class="muted"><br>{{ o.book }}</span>
+                </td>
+                <td class="fill">
+                  <span :class="['status', `status-print-${o.status}`]">{{ printStatusLabel(o.status) }}</span>
+                  <span v-if="o.status === 'awaiting_address' && o.reminder_sent_at" class="muted"><br>Reminder sent {{ ukDateTime(o.reminder_sent_at) }}</span>
+                  <span v-if="o.status === 'sent_to_lulu' && o.lulu_job" class="muted"><br>Lulu {{ o.lulu_job }}{{ o.postcode ? ` · ${o.postcode}` : '' }}{{ o.confirmation_sent_at ? ' · confirmation sent' : '' }}</span>
+                  <span v-if="o.status === 'failed' && o.error" class="muted gift-error"><br>{{ o.error }}</span>
+                </td>
+                <td class="num">{{ o.included ? 'Keepsake' : gbp(o.amount) }}</td>
+              </tr>
+              <tr v-if="!printOrders.length"><td colspan="4" class="muted">No print orders yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- Gifts: where each gift link went, and scheduled deliveries -->
       <section v-if="!loading && !error" class="panel">
         <h2 class="panel-title">Gifts</h2>
@@ -203,6 +238,8 @@ const PRODUCT_LABELS: Record<string, string> = {
   single_images: 'Single story + photos',
   all_text:      'All stories',
   all_images:    'All stories + photos',
+  bundle_hardback: 'The Keepsake',
+  printed_book:  'Printed book',
   other:         'Other',
 }
 
@@ -306,9 +343,46 @@ async function loadGifts() {
   }
 }
 
+// ─── Print orders ────────────────────────────────────────────────────────────
+interface PrintOrderRow {
+  id: string; paid_at: string | null; story: string | null; book: string | null
+  amount: number; included: boolean
+  status: 'awaiting_address' | 'sending' | 'sent_to_lulu' | 'failed'
+  lulu_job: string | null; error: string | null
+  reminder_sent_at: string | null; confirmation_sent_at: string | null; postcode: string | null
+}
+const printOrders = ref<PrintOrderRow[] | null>(null)
+const printError = ref('')
+
+function printStatusLabel(s: PrintOrderRow['status']): string {
+  switch (s) {
+    case 'awaiting_address': return 'Paid · awaiting address'
+    case 'sending':          return 'Paid · sending to Lulu'
+    case 'sent_to_lulu':     return 'Sent to Lulu'
+    case 'failed':           return 'Paid · Lulu failed'
+  }
+}
+
+async function loadPrintOrders() {
+  printError.value = ''
+  try {
+    const { data: sessionData } = await supabase.auth.getSession()
+    const token = sessionData.session?.access_token
+    if (!token) return
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/admin/print-orders`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) throw new Error(`Request failed (${res.status})`)
+    printOrders.value = (await res.json()).orders
+  } catch (err) {
+    printError.value = err instanceof Error ? err.message : 'Could not load print orders.'
+  }
+}
+
 onMounted(() => {
   load()
   loadGifts()
+  loadPrintOrders()
 })
 </script>
 
@@ -391,6 +465,10 @@ onMounted(() => {
 .status-sent      { background: #ECFDF5; color: #047857; }
 .status-retrying  { background: #FFFBEB; color: #B45309; }
 .status-failed    { background: #FEF2F2; color: #B91C1C; }
+.status-print-awaiting_address { background: #FFFBEB; color: #B45309; }
+.status-print-sending          { background: #EEF2FF; color: #3730A3; }
+.status-print-sent_to_lulu     { background: #ECFDF5; color: #047857; }
+.status-print-failed           { background: #FEF2F2; color: #B91C1C; }
 
 .bar-col { width: 160px; min-width: 120px; vertical-align: middle !important; }
 .bar { display: block; height: 6px; border-radius: 100px; background: #C4A882; }

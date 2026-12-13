@@ -196,6 +196,7 @@ function shapeFast(f, giftProducts) {
   const now = Date.now()
   const cronJobs = [
     { job: 'gift-deliveries', label: 'Gift delivery', every: 'every 10 minutes', redAfterMin: 30 },
+    { job: 'print-address-reminders', label: 'Print address reminders', every: 'every 15 minutes', redAfterMin: 90 },
     { job: 'storyteller-prompts', label: 'Storyteller prompts', every: 'daily', amberAfterMin: 26 * 60 },
   ].map((j) => {
     const r = (f.cron || []).find((x) => x.job === j.job)

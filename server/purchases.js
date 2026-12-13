@@ -28,6 +28,7 @@
  */
 
 const { MAX_ATTEMPTS } = require('./giftDelivery')
+const { adminStatus } = require('./printOrders')
 
 /** Which of our products this checkout was for. */
 function classifyProduct(session) {
@@ -223,6 +224,8 @@ function mountPurchaseAdmin(app, { supabaseAdmin }) {
     }
   })
 
+  mountPrintOrderAdmin(app, { supabaseAdmin })
+
   // Gift delivery status, for the Gifts table on the same admin page.
   app.get('/admin/gifts', async (req, res) => {
     const admin = await requireAdmin(req, res, supabaseAdmin)
@@ -256,6 +259,45 @@ function mountPurchaseAdmin(app, { supabaseAdmin }) {
     } catch (err) {
       console.error('[purchases] gifts error:', err.message)
       res.status(500).json({ error: 'Could not load gifts' })
+    }
+  })
+}
+
+/**
+ * Print orders, newest first: paid, awaiting address, sent to Lulu or failed.
+ * Rows from before December 2026 were only written once Lulu accepted them,
+ * so they all show as sent.
+ */
+function mountPrintOrderAdmin(app, { supabaseAdmin }) {
+  app.get('/admin/print-orders', async (req, res) => {
+    const admin = await requireAdmin(req, res, supabaseAdmin)
+    if (!admin) return
+    try {
+      const { data: rows, error } = await supabaseAdmin
+        .from('print_orders')
+        .select('id, payment_ref, created_at, paid_at, status, story_title, binding, page_count, quantity, amount_charged, lulu_print_job_id, lulu_error, address_reminder_sent_at, confirmation_sent_at, shipping_postcode')
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (error) throw new Error(error.message)
+      res.json({
+        orders: (rows || []).map((o) => ({
+          id: o.id,
+          paid_at: o.paid_at || o.created_at,
+          story: o.story_title,
+          book: [o.binding, o.page_count ? `${o.page_count} pages` : null, (o.quantity || 1) > 1 ? `× ${o.quantity}` : null].filter(Boolean).join(' · ') || null,
+          amount: Number(o.amount_charged || 0),
+          included: String(o.payment_ref || '').startsWith('credit_'),
+          status: adminStatus(o.status),
+          lulu_job: o.lulu_print_job_id,
+          error: o.lulu_error,
+          reminder_sent_at: o.address_reminder_sent_at,
+          confirmation_sent_at: o.confirmation_sent_at,
+          postcode: o.shipping_postcode,
+        })),
+      })
+    } catch (err) {
+      console.error('[purchases] print orders error:', err.message)
+      res.status(500).json({ error: 'Could not load print orders' })
     }
   })
 }
