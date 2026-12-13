@@ -5,6 +5,7 @@ const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
 const printOrders = require('./printOrders')
+const security = require('./security')
 const { mountMail } = require('./mail')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
@@ -34,6 +35,8 @@ if (!process.env.SUPABASE_URL)             throw new Error('Missing SUPABASE_URL
 if (!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY')
 if (!FRONTEND_URL)                         throw new Error('Missing FRONTEND_URL')
 if (!process.env.TURNSTILE_SECRET_KEY)     throw new Error('Missing TURNSTILE_SECRET_KEY')
+if (!process.env.CRON_SECRET)              console.error('CRON_SECRET is not set: every /cron/* call will be refused')
+security.checkUnsubscribeSecret()
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
@@ -768,9 +771,7 @@ function gateEmailTwo({ firstName, total, storyUrl, email }) {
 
 app.get('/cron/nurture-gate-email', async (req, res) => {
   // Protect with a secret so only your cron service can call it
-  if (req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
 
   const dryRun = req.query.dry === '1' // ?dry=1 → report who WOULD be emailed, send nothing
   const report = []
@@ -885,9 +886,7 @@ const REVIEW_MIN_ANSWERS = 10
 const REVIEW_MIN_ACCOUNT_DAYS = 7
 
 app.get('/cron/trustpilot-ask', async (req, res) => {
-  if (req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1025,9 +1024,7 @@ const ACTIVATION_MIN_HOURS = 20
 const ACTIVATION_MAX_HOURS = 96
 
 app.get('/cron/activation-email', async (req, res) => {
-  if (req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1212,9 +1209,7 @@ function milestoneEmail({ firstName, total, milestone, storyTitle, storyUrl, ema
 }
 
 app.get('/cron/milestone-emails', async (req, res) => {
-  if (req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1424,9 +1419,7 @@ function giftProgressEmail({ email, recipientName, total, milestone, question, a
 }
 
 app.get('/cron/gift-progress', async (req, res) => {
-  if (req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1544,9 +1537,7 @@ app.get('/cron/gift-progress', async (req, res) => {
 // (those gifts are retried next run and shown on the admin purchases page);
 // a 500 means the run itself broke, e.g. the database couldn't be reached.
 app.get('/cron/gift-deliveries', async (req, res) => {
-  if (!process.env.CRON_SECRET || req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
   try {
     const result = await deliverDueGifts({
       supabaseAdmin, resend, frontendUrl: FRONTEND_URL, dryRun: req.query.dry === '1',
@@ -1568,9 +1559,7 @@ app.get('/cron/gift-deliveries', async (req, res) => {
 // (add &dry=1 to list what would be sent without sending). One reminder per
 // order, an hour after paying, if the address screen was never finished.
 app.get('/cron/print-address-reminders', async (req, res) => {
-  if (!process.env.CRON_SECRET || req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
   const dryRun = req.query.dry === '1'
   try {
     const result = await printOrders.sendAddressReminders({
@@ -1689,9 +1678,7 @@ function dormantFinalEmail({ firstName, storyTitle, question, storyUrl, email })
 }
 
 app.get('/cron/dormant-stories', async (req, res) => {
-  if (req.query.key !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
+  if (!security.cronKeyOk(req, res)) return
 
   const dryRun = req.query.dry === '1'
   const maxPerRun = Math.min(Math.max(parseInt(req.query.max, 10) || DORMANT_MAX_PER_RUN, 1), 200)
@@ -2260,7 +2247,7 @@ app.post('/storyteller-links/:id/invite', async (req, res) => {
 // or re-sending one by hand). It only narrows the run: the day, paused and
 // once-a-week checks still apply.
 app.get('/cron/storyteller-prompts', async (req, res) => {
-  if (req.query.key !== process.env.CRON_SECRET) return res.status(401).json({ error: 'Unauthorized' })
+  if (!security.cronKeyOk(req, res)) return
   const dryRun = req.query.dry === '1'
   const onlyLink = typeof req.query.link === 'string' ? req.query.link : null
   if (onlyLink && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(onlyLink)) {
