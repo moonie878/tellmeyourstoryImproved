@@ -735,7 +735,9 @@ async function handleShare() {
 }
 
 function openBindingModal(story: any) {
-  selectedBindingId.value = 'softcover'
+  // The Keepsake promises a hardback, so its included book starts on
+  // Hardcover. Softcover stays available if they'd rather have it.
+  selectedBindingId.value = printCreditCount.value > 0 ? 'hardcover' : 'softcover'
   bindingModalStory.value = story
   bindingModalOpen.value  = true
   bindingModalPricesReady.value = false

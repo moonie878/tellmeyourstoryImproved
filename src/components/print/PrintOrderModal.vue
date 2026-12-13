@@ -44,12 +44,9 @@
 <div v-else class="mt-4 rounded-2xl bg-[#F5F0E8] px-5 py-4">
   <div class="flex justify-between text-sm">
     <span class="text-[#5C534E]">{{ copies > 1 ? `${copies} × ` : '' }}{{ props.bindingLabel || 'Softcover' }} keepsake book</span>
-    <span class="font-medium text-[#1C1917]">£{{ (props.printCost - 4.99).toFixed(2) }}</span>
+    <span class="font-medium text-[#1C1917]">£{{ props.printCost.toFixed(2) }}</span>
   </div>
-  <div class="flex justify-between text-sm mt-1">
-    <span class="text-[#5C534E]">UK shipping — Royal Mail 2nd Class</span>
-    <span class="font-medium text-[#1C1917]">£4.99</span>
-  </div>
+  <p class="mt-1 text-xs text-[#8C847E]">Including UK delivery</p>
   <div class="mt-2 border-t border-[#E8DDD0] pt-2 flex justify-between text-sm font-semibold">
     <span class="text-[#1C1917]">Total paid</span>
     <span class="text-[#1C1917]">£{{ props.printCost.toFixed(2) }}</span>
@@ -122,7 +119,7 @@
         </div>
 
         <p class="mt-3 text-center text-xs text-[#8C847E]">
-          Printed by Lulu Press · Royal Mail 2nd Class · 10–14 days
+          Printed by Lulu Press · UK delivery, usually 10–14 days
         </p>
       </template>
     </div>

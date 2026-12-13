@@ -135,7 +135,7 @@
           >
             <div>
               <p class="text-sm font-semibold text-stone-900">{{ order.shipping_name || order.story_title || 'Printed book' }}</p>
-              <p class="mt-0.5 text-xs text-stone-500">Ordered {{ formatDate(order.created_at) }} · £{{ order.amount_charged }}</p>
+              <p class="mt-0.5 text-xs text-stone-500">Ordered {{ formatDate(order.created_at) }} · {{ String(order.payment_ref || '').startsWith('credit_') ? 'Included' : `£${Number(order.amount_charged || 0).toFixed(2)}` }}</p>
               <p v-if="order.estimated_ship_date" class="mt-0.5 text-xs text-stone-400">
                 Est. ship date: {{ formatDate(order.estimated_ship_date) }}
               </p>
