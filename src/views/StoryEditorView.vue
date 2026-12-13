@@ -170,9 +170,26 @@
 
    <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6">
 
+  <!-- The story didn't load (often a saved login that has stopped working).
+       Never guess "new story" from an empty load: say so and offer a way on. -->
+  <div v-if="loadFailed" class="mx-auto max-w-md py-12 text-center" role="alert">
+    <h1 class="font-display text-2xl font-bold text-stone-900">We couldn't open your story</h1>
+    <p class="mt-3 text-base leading-relaxed text-stone-600">
+      Your answers are safe. This usually means you need to sign in again.
+    </p>
+    <div class="mt-6 grid gap-3">
+      <button type="button" class="min-h-[52px] rounded-full bg-[#7C5C3B] text-base font-semibold text-white hover:opacity-90" @click="signInAgain">
+        Sign in again
+      </button>
+      <button type="button" class="min-h-[52px] rounded-full border border-stone-300 text-base font-medium text-stone-800 hover:bg-stone-50" @click="reloadPage">
+        Try again
+      </button>
+    </div>
+  </div>
+
   <!-- First screen of a new story someone else tells: send them the first question -->
   <SendFirstQuestion
-    v-if="showInvite && project"
+    v-else-if="showInvite && project"
     :project-id="projectId"
     :story-type="project.story_type"
     :story-title="project.title || ''"
@@ -190,6 +207,7 @@
   @answer-submitted="handleOnboardingAnswer"
   @image-upload="handleImageUpload"
   @continue="handleOnboardingContinue"
+  @skip="handleOnboardingSkip"
 />
 
   <!-- Normal editor (after onboarding or returning users) -->
@@ -449,6 +467,8 @@ const FREE_QUESTION_LIMIT = 5
 const showOnboarding       = ref(false)
 const onboardingComplete   = ref(false)
 const showInvite           = ref(false)
+/** The question list couldn't be loaded, even after refreshing the login. */
+const loadFailed           = ref(false)
 /** The invite window, opened by ?invite=1 (e.g. "Send Mum the link" after answering together). */
 const inviteModalOpen      = ref(false)
 const showUpgradeGate      = ref(false)
@@ -876,6 +896,22 @@ async function loadAnswers() {
     loaded = await loadQuestionList(projectId)
   } catch (err) {
     console.error('Could not load questions:', err)
+    // A phone opening an email link often has a saved login whose token has
+    // stopped working. Refresh it once and try again before giving up.
+    try {
+      await supabase.auth.refreshSession()
+      loaded = await loadQuestionList(projectId)
+      if (!project.value) await loadSections()
+    } catch (retryErr) {
+      console.error('Could not load questions after refreshing the login:', retryErr)
+    }
+  }
+
+  if (!loaded) {
+    // Never show a first-time screen for a story we couldn't read.
+    loadFailed.value = true
+    track('story_load_failed', { projectId })
+    return
   }
 
   // Set flag BEFORE updating sections so watcher doesn't fire during load
@@ -891,9 +927,20 @@ async function loadAnswers() {
 
   initializeOpenChapters()
   goToResumeSection()
+  // "Mum just answered" email: open at her new answer.
+  const askedFor = typeof route.query.q === 'string' ? route.query.q : ''
+  const askedIndex = askedFor ? sections.value.findIndex((s) => s.id === askedFor) : -1
+  if (askedIndex >= 0) {
+    currentSectionIndex.value = askedIndex
+    const chapter = sections.value[askedIndex]?.chapter
+    if (chapter) openChapters.value[chapter] = true
+    nextTick(() => document.querySelector('[data-question-card]')?.scrollIntoView({ block: 'start' }))
+  }
   // Brand-new stories with zero answers get a first screen: the invite for a
-  // story someone else tells, otherwise the guided first question.
-const hasAnyAnswers = sections.value.some(s => s.answer?.trim())
+  // story someone else tells, otherwise the guided first question. Any answer
+  // at all (theirs or the storyteller's, hidden questions included), or
+  // arriving from an email about an answer, means it isn't new.
+const hasAnyAnswers = loaded.answeredCount > 0 || sections.value.some(s => s.answer?.trim()) || askedIndex >= 0
 if (!hasAnyAnswers) {
   const first = await chooseFirstScreen()
   if (first === 'invite') showInvite.value = true
@@ -954,6 +1001,26 @@ async function handleOnboardingAnswer(payload: { sectionId: string; answer: stri
     chapter: section.chapter || null,
     source: 'onboarding',
   })
+}
+
+/** "Skip for now": straight to the editor at the first question. */
+function handleOnboardingSkip() {
+  showOnboarding.value = false
+  onboardingComplete.value = true
+  currentSectionIndex.value = 0
+  const chapter = sections.value[0]?.chapter
+  if (chapter) openChapters.value[chapter] = true
+  try { localStorage.setItem(`tmys-first-screen:${projectId}`, 'later') } catch { /* storage blocked */ }
+  track('onboarding_skipped', { projectId })
+}
+
+async function signInAgain() {
+  await supabase.auth.signOut().catch(() => {})
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+function reloadPage() {
+  window.location.reload()
 }
 
 function handleOnboardingContinue() {

@@ -127,7 +127,13 @@
     </div>
 
     <p class="mt-6 text-center text-sm text-stone-500">
-      You'll be able to answer {{ totalSections - 1 }} more questions to build your full story.
+      <template v-if="moreQuestions > 0">You'll be able to answer {{ moreQuestions }} more questions to build your full story.</template>
+      <template v-else>You've used the free questions — unlock the rest to carry on.</template>
+    </p>
+    <p class="mt-4 text-center">
+      <button type="button" class="min-h-[44px] px-4 text-sm font-semibold text-[#7C5C3B] underline" @click="emit('skip')">
+        Skip for now
+      </button>
     </p>
   </div>
 
@@ -237,7 +243,8 @@
 
     <div class="mt-8 text-center">
       <p class="text-base text-stone-700">
-        {{ totalSections - 1 }} more questions to go.
+        <template v-if="moreQuestions > 0">{{ moreQuestions }} more questions to go.</template>
+        <template v-else>You've used the free questions — unlock the rest to carry on.</template>
         <span class="text-stone-500">Every answer becomes another page.</span>
       </p>
       <button
@@ -268,7 +275,11 @@ const emit = defineEmits<{
   (e: 'answer-submitted', payload: { sectionId: string; answer: string }): void
   (e: 'image-upload', event: Event): void
   (e: 'continue'): void
+  (e: 'skip'): void
 }>()
+
+/** Never negative: 0 if the questions didn't load. */
+const moreQuestions = computed(() => Math.max(0, props.totalSections - 1))
 
 const phase = ref<'question' | 'preview'>('question')
 const answer = ref('')
