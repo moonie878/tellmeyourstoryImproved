@@ -9,9 +9,9 @@
         <div class="text-4xl mb-4">📦</div>
         <h2 class="font-display text-2xl font-bold text-[#1C1917]">Order placed!</h2>
         <p class="mt-3 text-sm leading-relaxed text-[#5C534E]">
-          Your keepsake book is being printed and will be shipped to
-          <strong>{{ form.name }}</strong> via Royal Mail 2nd Class.
-          Allow 10–14 days for delivery.
+          Your keepsake book has gone to the printer and will be posted to
+          <strong>{{ form.name }}</strong>. It usually arrives in 10–14 days.
+          We've emailed you a confirmation.
         </p>
         <p v-if="trackingRef" class="mt-2 text-xs text-[#8C847E]">Order ref: {{ trackingRef }}</p>
         <button
@@ -26,13 +26,24 @@
       <template v-else>
         <h2 class="font-display text-2xl font-bold text-[#1C1917]">Enter your delivery address</h2>
         <p class="mt-2 text-sm text-[#5C534E]">
-          Your payment has been taken. Enter where you'd like your book delivered.
+          {{ props.included
+            ? "Your book is included with The Keepsake. Enter where you'd like it delivered."
+            : "Your payment has been taken. Enter where you'd like your book delivered." }}
         </p>
 
+        <!-- Included with The Keepsake: nothing was charged for this book -->
+        <div v-if="props.included" class="mt-4 rounded-2xl bg-[#F5F0E8] px-5 py-4">
+          <div class="flex justify-between text-sm">
+            <span class="text-[#5C534E]">{{ props.bindingLabel || 'Printed' }} keepsake book</span>
+            <span class="font-medium text-[#1C1917]">Included</span>
+          </div>
+          <p class="mt-1 text-xs text-[#8C847E]">Part of The Keepsake, UK delivery included. Nothing more to pay.</p>
+        </div>
+
         <!-- Price summary -->
-<div class="mt-4 rounded-2xl bg-[#F5F0E8] px-5 py-4">
+<div v-else class="mt-4 rounded-2xl bg-[#F5F0E8] px-5 py-4">
   <div class="flex justify-between text-sm">
-    <span class="text-[#5C534E]">{{ props.bindingLabel || 'Softcover' }} keepsake book</span>
+    <span class="text-[#5C534E]">{{ copies > 1 ? `${copies} × ` : '' }}{{ props.bindingLabel || 'Softcover' }} keepsake book</span>
     <span class="font-medium text-[#1C1917]">£{{ (props.printCost - 4.99).toFixed(2) }}</span>
   </div>
   <div class="flex justify-between text-sm mt-1">
@@ -79,16 +90,6 @@
           <div>
             <label class="label">Phone number</label>
             <input v-model="form.phone" type="tel" placeholder="07700 900000" class="input" />
-          </div>
-        </div>
-
-        <!-- Quantity -->
-        <div class="mt-5 flex items-center gap-3">
-          <span class="label mb-0">Copies</span>
-          <div class="flex items-center gap-2">
-            <button @click="quantity = Math.max(1, quantity - 1)" class="qty-btn">−</button>
-            <span class="w-6 text-center text-sm font-medium text-[#1C1917]">{{ quantity }}</span>
-            <button @click="quantity = Math.min(10, quantity + 1)" class="qty-btn">+</button>
           </div>
         </div>
 
@@ -147,6 +148,10 @@ const props = defineProps<{
   stripePaymentId: string
   podId?: string
   bindingLabel?: string
+  /** Copies paid for at checkout. Never changed here, after payment. */
+  quantity?: number
+  /** The Keepsake's included book: nothing was charged for it. */
+  included?: boolean
 }>()
 
 const emit = defineEmits<{ close: []; ordered: [printJobId: string] }>()
@@ -163,7 +168,7 @@ const form = ref({
   name: '', street1: '', street2: '', city: '', postcode: '', phone: '',
 })
 
-const quantity    = ref(1)
+const copies      = computed(() => Math.max(1, props.quantity || 1))
 const success     = ref(false)
 const trackingRef = ref('')
 const errorMsg    = ref('')
@@ -205,7 +210,7 @@ async function handleOrder() {
   address,
   props.stripePaymentId,
   'MAIL',
-  quantity.value,
+  copies.value,
   props.printCost,
   props.podId || '0600X0900.FC.STD.PB.060UW444.MXX',
   props.photoBookBlob ?? null,
@@ -228,6 +233,4 @@ async function handleOrder() {
 .input { width: 100%; border-radius: 12px; border: 1px solid #E8DDD0; padding: 10px 14px; font-size: 13px; color: #1C1917; outline: none; transition: border-color 0.15s; background: white; }
 .input:focus { border-color: #7C5C3B; box-shadow: 0 0 0 2px rgba(124,92,59,0.15); }
 .input::placeholder { color: #C4B8B0; }
-.qty-btn { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #D6CFC8; color: #1C1917; transition: background 0.15s; cursor: pointer; background: white; }
-.qty-btn:hover { background: #F5F0E8; }
 </style>

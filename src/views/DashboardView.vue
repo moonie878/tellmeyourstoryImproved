@@ -101,6 +101,34 @@
 
     <div v-else class="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
 
+      <!-- Paid book with no delivery address yet: nothing is lost, finish it here -->
+      <section
+        v-for="order in pendingPrintOrders"
+        :key="order.id"
+        data-test="pending-print-order"
+        class="rounded-2xl border border-[#E8DDD0] bg-[#FFFBF2] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6"
+      >
+        <div>
+          <p class="text-sm font-semibold text-stone-900">
+            {{ order.status === 'FAILED' ? "Your book hasn't gone to the printer yet" : 'Your book needs a delivery address' }}
+          </p>
+          <p class="mt-1 text-sm leading-relaxed text-stone-600">
+            <template v-if="order.status === 'FAILED'">
+              We couldn't send <em>{{ order.story_title || 'your story' }}</em> to the printer last time. Your order is saved, so you can try again.
+            </template>
+            <template v-else>
+              <em>{{ order.story_title || 'Your story' }}</em> is paid for{{ String(order.payment_ref).startsWith('credit_') ? ' (included with The Keepsake)' : '' }}. Add where to send it and it goes to the printer.
+            </template>
+          </p>
+        </div>
+        <button
+          type="button"
+          class="mt-4 w-full rounded-full bg-[#7C5C3B] px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:mt-0 sm:w-auto sm:flex-shrink-0"
+          :disabled="generatingPrintId === order.story_id"
+          @click="resumePrintOrder(order)"
+        >{{ generatingPrintId === order.story_id ? 'Preparing your book…' : (order.status === 'FAILED' ? 'Try again' : 'Add delivery address') }}</button>
+      </section>
+
       <!-- ═══════════════════════════════════════════════════════════ -->
       <!-- UPGRADE BANNER — free users only                            -->
       <!-- ═══════════════════════════════════════════════════════════ -->
@@ -434,6 +462,8 @@
       :stripe-payment-id="printModalData.stripePaymentId"
       :pod-id="printModalData.podId"
       :binding-label="printModalData.bindingLabel"
+      :quantity="printModalData.quantity"
+      :included="printModalData.included"
       @close="printModalOpen = false"
       @ordered="onOrdered"
     />
@@ -606,6 +636,8 @@ const printModalData    = ref<{
   printCost: number
    podId: string        // ← add
   bindingLabel: string // ← add
+  quantity: number
+  included: boolean
 } | null>(null)
 
 const router     = useRouter()
@@ -1179,6 +1211,8 @@ if (includesPhotoBook) {
       printCost:  amountCharged,
       podId:           podId,                                    // ← add
   bindingLabel:    sessionData.metadata?.binding || 'Softcover', // ← add
+      quantity:        parseInt(sessionData.metadata?.quantity || '1', 10) || 1,
+      included:        String(sessionId).startsWith('credit_'),
     }
     printModalOpen.value = true
 
@@ -1191,10 +1225,37 @@ if (includesPhotoBook) {
 }
 
 function onOrdered(printJobId: string) {
-  printModalOpen.value = false
   track('print_book_ordered', { print_job_id: printJobId })
   // A credit may have just been spent — don't leave "included" showing.
   loadPrintCredits()
+  loadPendingPrintOrders()
+}
+
+// ─── Paid books still waiting for an address ─────────────────────────────────
+// The server writes a print_orders row as soon as a book is paid for. If the
+// address screen was closed, the order waits here (and an email goes after an
+// hour) instead of being lost. Also catches people whose login dropped the
+// link's ?print=… parameters.
+const pendingPrintOrders = ref<any[]>([])
+
+async function loadPendingPrintOrders() {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+  const { data, error } = await supabase
+    .from('print_orders')
+    .select('id, payment_ref, story_id, story_title, binding, status')
+    .eq('user_id', user.id)
+    .in('status', ['AWAITING_ADDRESS', 'FAILED'])
+    .order('created_at', { ascending: false })
+  if (error) { console.error('Pending print orders:', error.message); return }
+  pendingPrintOrders.value = (data || []).filter((o: any) => o.payment_ref && o.story_id)
+}
+
+async function resumePrintOrder(order: any) {
+  const story = stories.value.find((s: any) => s.id === order.story_id)
+  if (!story) { alert("We couldn't find that story. Please email hello@tellmeyourstory.uk and we'll sort it out."); return }
+  track('print_order_resumed', { failed: order.status === 'FAILED' })
+  await openPrintModal(story, order.payment_ref)
 }
 
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
@@ -1285,6 +1346,7 @@ onMounted(async () => {
   await loadUserAccess()
   await loadPrintCredits()
   await fetchStories()
+  await loadPendingPrintOrders()
 
   // Detect return from Stripe print payment
   const params      = new URLSearchParams(window.location.search)

@@ -21,6 +21,9 @@ export interface PrintOrderResult {
 }
 
 const BACKEND_URL     = import.meta.env.VITE_API_BASE_URL as string
+
+/** An error the server wrote for the customer to read. */
+class PrintOrderError extends Error {}
 const POD_PACKAGE_ID  = '0600X0900.FC.STD.PB.060UW444.MXX'
 
 async function uploadBlob(blob: Blob, path: string): Promise<string> {
@@ -53,7 +56,7 @@ export function useLuluPrint() {
   stripePaymentId: string,
   shippingLevel = 'MAIL',
   quantity = 1,
-  amountCharged = 0,
+  _amountCharged = 0,   // kept for callers; the server records the amount now
   podPackageId = POD_PACKAGE_ID,   // ← add this, defaults to softcover
    photoBookBlob: Blob | null = null,   // ← add this
    photoBookCoverBlob: Blob | null = null  // ← add this
@@ -150,15 +153,19 @@ if (photoBookUrl) {
       const responseText = await response.text()
       console.log('Lulu print job response:', response.status, responseText.slice(0, 300))
 
-      let data: any
+      let data: any = {}
       try {
         data = JSON.parse(responseText)
       } catch {
-        throw new Error(`Lulu returned non-JSON: ${responseText.slice(0, 200)}`)
+        data = {}
       }
 
+      // The server's message is written for the customer (payment safe,
+      // included book not used up, try again). Show it as it is.
       if (!response.ok) {
-        throw new Error(`Print job failed: ${JSON.stringify(data)}`)
+        throw new PrintOrderError(
+          data.error || "We couldn't send your book to the printer just now. Your payment is safe. Please try again in a few minutes.",
+        )
       }
 
       const luluPrintJobId = String(data.id)
@@ -167,26 +174,17 @@ if (photoBookUrl) {
       printJobId.value  = luluPrintJobId
       orderStatus.value = 'Order placed!'
 
-      await supabase.from('print_orders').insert({
-        user_id:           userId,
-        story_id:          storyId,
-        lulu_print_job_id: luluPrintJobId,
-        status,
-        shipping_name:     shippingAddress.name,
-        shipping_street1:  shippingAddress.street1,
-        shipping_street2:  shippingAddress.street2 || null,
-        shipping_city:     shippingAddress.city,
-        shipping_postcode: shippingAddress.postcode,
-        shipping_country:  shippingAddress.country_code,
-        quantity,
-        amount_charged:    amountCharged,
-        created_at:        new Date().toISOString(),
-      })
+      // The server has already recorded the order (print_orders) and sent the
+      // confirmation email; nothing to write from here.
 
       return { success: true, lulu_print_job_id: luluPrintJobId, status }
 
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Something went wrong'
+      // Anything before the server answered (usually an upload on a weak
+      // connection) gets a plain message, not a storage error.
+      const message = err instanceof PrintOrderError
+        ? err.message
+        : "We couldn't upload your book. Please check your connection and try again. Your payment is safe."
       orderStatus.value = 'Failed'
       console.error('Lulu print order error:', err)
       return { success: false, error: message }

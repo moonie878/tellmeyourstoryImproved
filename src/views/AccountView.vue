@@ -134,7 +134,7 @@
             class="flex flex-col gap-3 rounded-2xl border border-stone-100 bg-stone-50 p-4 sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
-              <p class="text-sm font-semibold text-stone-900">{{ order.shipping_name }}</p>
+              <p class="text-sm font-semibold text-stone-900">{{ order.shipping_name || order.story_title || 'Printed book' }}</p>
               <p class="mt-0.5 text-xs text-stone-500">Ordered {{ formatDate(order.created_at) }} · £{{ order.amount_charged }}</p>
               <p v-if="order.estimated_ship_date" class="mt-0.5 text-xs text-stone-400">
                 Est. ship date: {{ formatDate(order.estimated_ship_date) }}
@@ -329,6 +329,9 @@ function formatDate(value: string) {
 
 function formatOrderStatus(status: string) {
   const map: Record<string, string> = {
+    AWAITING_ADDRESS: 'Needs delivery address',
+    SENDING:    'Sending to the printer',
+    FAILED:     'Not sent yet',
     CREATED:    'Order placed',
     ACCEPTED:   'Accepted',
     IN_PRODUCTION: 'In production',
@@ -343,7 +346,7 @@ function formatOrderStatus(status: string) {
 function orderStatusClass(status: string) {
   if (status === 'SHIPPED' || status === 'DELIVERED')
     return 'bg-green-100 text-green-700'
-  if (status === 'CANCELLED' || status === 'ERROR')
+  if (status === 'CANCELLED' || status === 'ERROR' || status === 'FAILED')
     return 'bg-red-100 text-red-600'
   return 'bg-amber-100 text-amber-700'
 }

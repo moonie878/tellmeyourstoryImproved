@@ -34,6 +34,7 @@ type AnalyticsEvent =
   | 'tribute_payment_error'
   | 'tribute_tier4_download'
    | 'print_book_ordered'
+   | 'print_order_resumed'
    | 'upgrade_gate_shown'
    |'story_auto_created'
    |'checkout_from_register'
