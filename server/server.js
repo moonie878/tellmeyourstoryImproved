@@ -4,6 +4,7 @@ const cors = require('cors')
 const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
+const printOrders = require('./printOrders')
 const { mountMail } = require('./mail')
 const Groq = require('groq-sdk')
 const crypto = require('crypto')
@@ -218,6 +219,15 @@ app.post(
       console.log('Payment completed, purchaseType:', purchaseType, 'userId:', userId)
 
        await recordPurchase({ session, event, supabaseAdmin })
+
+      // A paid print order is written down now, before the address screen, so
+      // closing the tab can't lose it. It shows in admin Purchases as
+      // "awaiting address" and gets a reminder email after an hour.
+      if (purchaseType === 'printed_book') {
+        await printOrders.recordPaidPrintOrder({
+          supabaseAdmin, session, paidAt: new Date(event.created * 1000).toISOString(),
+        })
+      }
 
       // ── Analytics: one purchase_completed event for every kind of payment ──
       // distinct_id = Supabase user id, the same id the site passes to
@@ -1553,6 +1563,30 @@ app.get('/cron/gift-deliveries', async (req, res) => {
 })
 
 
+// ─── Print orders still waiting for an address (cron) ────────────────────────
+// Call every 15 minutes: GET /cron/print-address-reminders?key=CRON_SECRET
+// (add &dry=1 to list what would be sent without sending). One reminder per
+// order, an hour after paying, if the address screen was never finished.
+app.get('/cron/print-address-reminders', async (req, res) => {
+  if (!process.env.CRON_SECRET || req.query.key !== process.env.CRON_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+  const dryRun = req.query.dry === '1'
+  try {
+    const result = await printOrders.sendAddressReminders({
+      supabaseAdmin, resend, frontendUrl: FRONTEND_URL, dryRun,
+    })
+    if (result.due) console.log('Print address reminders:', JSON.stringify({ ...result, wouldSend: undefined }))
+    res.json(result)
+    if (!dryRun) recordCronRun(supabaseAdmin, 'print-address-reminders', true)
+  } catch (err) {
+    console.error('Print address reminders cron error:', err.message)
+    res.status(500).json({ error: err.message })
+    if (!dryRun) recordCronRun(supabaseAdmin, 'print-address-reminders', false, err.message)
+  }
+})
+
+
 // ─── Dormant stories: re-engage, then clear out (cron) ───────────────────────
 // 71% of stories ever created have never had a single answer. Those rows cost
 // almost nothing (no answers means no recordings and no photos), so this is not
@@ -2463,7 +2497,9 @@ app.post('/create-checkout-session', async (req, res) => {
       ...(await checkoutDiscountFields()),
       line_items: [{ price: priceId, quantity: 1 }],
       ...(purchaseType === 'bundle_hardback' ? KEEPSAKE_CHECKOUT_TEXT : {}),
-      success_url: `${FRONTEND_URL}/story/${projectId}?payment=success`,
+      // plan=keepsake lets the editor say the hardback is included, rather
+      // than only that image export is unlocked.
+      success_url: `${FRONTEND_URL}/story/${projectId}?payment=success${purchaseType === 'bundle_hardback' ? '&plan=keepsake' : ''}`,
       cancel_url:  `${FRONTEND_URL}/story/${projectId}?payment=cancelled`,
       metadata: { userId, storyType: storyType || '', projectId: projectId || '', purchaseType: purchaseType || '' },
     })
@@ -2571,9 +2607,10 @@ app.post('/create-print-checkout', async (req, res) => {
 // same page-count validation, same bracket lookup, same metadata shape — so the
 // dashboard's existing post-payment flow works unchanged.
 //
-// The credit is claimed with a conditional update (used_at is null) BEFORE
-// anything else happens. Two tabs, a double click or a retry therefore cannot
-// spend the same credit twice: the second update matches no rows.
+// The credit is NOT marked used here. That happens in /lulu-print-job, only
+// once Lulu has accepted the order, so a failed print never costs them their
+// book. Two tabs or a double click still can't print twice: /lulu-print-job
+// claims the print_orders row before it calls Lulu.
 app.post('/redeem-print-credit', async (req, res) => {
   try {
     const auth = req.headers.authorization || ''
@@ -2589,7 +2626,7 @@ app.post('/redeem-print-credit', async (req, res) => {
     // The story must belong to them.
     const { data: story } = await supabaseAdmin
       .from('story_projects')
-      .select('id')
+      .select('id, title')
       .eq('id', storyId)
       .eq('user_id', user.id)
       .maybeSingle()
@@ -2606,25 +2643,35 @@ app.post('/redeem-print-credit', async (req, res) => {
       })
     }
 
-    // Claim a credit first. If this matches no rows, they have none left.
-    const { data: credits, error: claimError } = await supabaseAdmin
+    // An included book that hasn't been printed yet. Not marked used here.
+    const { data: credit, error: creditError } = await supabaseAdmin
       .from('print_credits')
-      .update({ used_at: new Date().toISOString(), used_for_story: storyId })
+      .select('id, created_at')
       .eq('user_id', user.id)
       .is('used_at', null)
-      .select('id')
+      .order('created_at', { ascending: true })
       .limit(1)
+      .maybeSingle()
 
-    if (claimError) {
-      console.error('Credit claim failed:', claimError.message)
+    if (creditError) {
+      console.error('Credit lookup failed:', creditError.message)
       return res.status(500).json({ error: 'Could not start your print order' })
     }
-    if (!credits || credits.length === 0) {
+    if (!credit) {
       return res.status(402).json({ error: 'No print credit available' })
     }
 
-    const credit = credits[0]
     const printSessionId = `credit_${credit.id}`
+
+    // Already on its way to Lulu from another tab: don't start it again.
+    const { data: existingOrder } = await supabaseAdmin
+      .from('print_orders')
+      .select('status')
+      .eq('payment_ref', printSessionId)
+      .maybeSingle()
+    if (existingOrder && ![printOrders.STATUS.AWAITING_ADDRESS, printOrders.STATUS.FAILED].includes(existingOrder.status)) {
+      return res.status(409).json({ error: 'Your included book is already being sent to print. Please wait a minute, then refresh the page.' })
+    }
 
     const metadata = {
       userId:   user.id,
@@ -2644,26 +2691,41 @@ app.post('/redeem-print-credit', async (req, res) => {
       creditId: credit.id,
     }
 
+    // One session per credit. Starting again (another story, another cover)
+    // replaces the details of the order that hasn't been sent yet.
     const { error: sessionError } = await supabaseAdmin
       .from('print_sessions')
-      .insert({ id: printSessionId, user_id: user.id, story_id: storyId, metadata })
+      .upsert({ id: printSessionId, user_id: user.id, story_id: storyId, metadata }, { onConflict: 'id' })
 
     if (sessionError) {
-      console.error('Print session insert failed:', sessionError.message)
-      // Hand the credit back rather than silently eating it.
-      await supabaseAdmin
-        .from('print_credits')
-        .update({ used_at: null, used_for_story: null })
-        .eq('id', credit.id)
+      console.error('Print session save failed:', sessionError.message)
       return res.status(500).json({ error: 'Could not start your print order' })
     }
 
-    await supabaseAdmin
-      .from('print_credits')
-      .update({ print_session_id: printSessionId })
-      .eq('id', credit.id)
+    // Written down now, so it shows in admin and gets an address reminder if
+    // they leave before giving one. created_at (kept on later upserts) starts
+    // the reminder clock; paid_at is when they bought the Keepsake.
+    const { error: orderError } = await supabaseAdmin
+      .from('print_orders')
+      .upsert({
+        payment_ref:    printSessionId,
+        user_id:        user.id,
+        story_id:       storyId,
+        story_title:    story.title || null,
+        pod_id:         podId,
+        binding:        product.label,
+        page_count:     pages,
+        quantity:       1,
+        amount_charged: 0,
+        paid_at:        credit.created_at,
+        credit_id:      credit.id,
+        status:         printOrders.STATUS.AWAITING_ADDRESS,
+        lulu_error:     null,
+        updated_at:     new Date().toISOString(),
+      }, { onConflict: 'payment_ref' })
+    if (orderError) console.error('Print order record failed:', orderError.message, printSessionId)
 
-    console.log('Print credit redeemed:', credit.id, 'for story', storyId)
+    console.log('Print credit order started:', credit.id, 'for story', storyId)
 
     res.json({
       url: `${FRONTEND_URL}/dashboard?print=success&story=${storyId}&session_id=${printSessionId}`,
@@ -3095,46 +3157,118 @@ app.post('/lulu-print-job', async (req, res) => {
       (!maxPages || !items[0].page_count || parseInt(items[0].page_count, 10) <= maxPages)
     if (!itemsOk) return res.status(400).json({ error: "The order doesn't match what was paid for" })
 
-    const token = await getLuluAccessToken()
-    const transformedBody = {
-      contact_email:    body.contact_email,
-      external_id:      body.external_id,
-      production_delay: body.production_delay || 120,
-      shipping_address: body.shipping_address,
-      shipping_level:   body.shipping_level,
-      line_items: body.line_items.map((item) => ({
-        title:    item.title,
-        quantity: item.quantity,
-        printable_normalization: {
-          cover:    { source_url: item.cover.source_url },
-          interior: { source_url: item.interior.source_url },
-          pod_package_id: item.pod_package_id,
-        },
-      })),
+    // Claim the order before calling Lulu, so a double click or a second tab
+    // can't print twice, and a failure stays visible in admin as FAILED.
+    const claim = await printOrders.claimForSending({
+      supabaseAdmin,
+      paymentRef: externalId,
+      base: {
+        user_id:        meta.userId,
+        story_id:       meta.storyId,
+        pod_id:         meta.podId || null,
+        binding:        meta.binding || null,
+        page_count:     parseInt(meta.pageCount, 10) || null,
+        quantity:       paidQty,
+        amount_charged: isCredit ? 0 : (session.amount_total || 0) / 100,
+        paid_at:        isCredit ? null : new Date((session.created || Date.now() / 1000) * 1000).toISOString(),
+        credit_id:      isCredit ? meta.creditId || null : null,
+      },
+    })
+    if (!claim.ok) return res.status(claim.status).json({ error: claim.error, ...(claim.id ? { id: claim.id } : {}) })
+
+    const markFailed = async (reason) => {
+      const { error: failError } = await supabaseAdmin
+        .from('print_orders')
+        .update({ status: printOrders.STATUS.FAILED, lulu_error: String(reason).slice(0, 500), updated_at: new Date().toISOString() })
+        .eq('payment_ref', externalId)
+      if (failError) console.error('Could not mark print order failed:', failError.message)
     }
 
-    const response = await fetch(`${LULU_API_URL}/print-jobs/`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(transformedBody),
-    })
-    const text = await response.text()
-    const data = JSON.parse(text)
-    if (!response.ok) console.error('Lulu print job rejected:', JSON.stringify(data))
-    else {
-      console.log('Lulu print job created:', data.id)
-      // Mark the payment as used so it can't print a second book.
-      if (isCredit) {
-        const { error: markError } = await supabaseAdmin
-          .from('print_sessions')
-          .update({ lulu_job_id: String(data.id) })
-          .eq('id', creditRow.id)
-        if (markError) console.error('Could not mark credit session as printed:', markError.message)
-      } else {
-        await stripe.checkout.sessions.update(session.id, { metadata: { ...meta, luluJobId: String(data.id) } })
-          .catch((e) => console.error('Could not mark session as printed:', e.message))
+    let response
+    let data
+    try {
+      const token = await getLuluAccessToken()
+      const transformedBody = {
+        contact_email:    body.contact_email,
+        external_id:      body.external_id,
+        production_delay: body.production_delay || 120,
+        shipping_address: body.shipping_address,
+        shipping_level:   body.shipping_level,
+        line_items: body.line_items.map((item) => ({
+          title:    item.title,
+          quantity: item.quantity,
+          printable_normalization: {
+            cover:    { source_url: item.cover.source_url },
+            interior: { source_url: item.interior.source_url },
+            pod_package_id: item.pod_package_id,
+          },
+        })),
       }
+
+      response = await fetch(`${LULU_API_URL}/print-jobs/`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(transformedBody),
+      })
+      const text = await response.text()
+      try { data = JSON.parse(text) } catch { data = { raw: text.slice(0, 300) } }
+    } catch (err) {
+      console.error('Lulu print job error:', err.message)
+      await markFailed(err.message)
+      return res.status(502).json({ error: printOrders.printFailedMessage(isCredit) })
     }
+
+    if (!response.ok) {
+      console.error('Lulu print job rejected:', JSON.stringify(data))
+      await markFailed(`Lulu ${response.status}: ${JSON.stringify(data)}`)
+      return res.status(502).json({ error: printOrders.printFailedMessage(isCredit) })
+    }
+
+    const jobId = String(data.id)
+    const nowIso = new Date().toISOString()
+    console.log('Lulu print job created:', jobId)
+
+    const addr = body.shipping_address || {}
+    const { error: orderError } = await supabaseAdmin
+      .from('print_orders')
+      .update({
+        status:            printOrders.STATUS.CREATED,
+        lulu_print_job_id: jobId,
+        lulu_error:        null,
+        shipping_name:     addr.name || null,
+        shipping_street1:  addr.street1 || null,
+        shipping_street2:  addr.street2 || null,
+        shipping_city:     addr.city || null,
+        shipping_postcode: addr.postcode || null,
+        shipping_country:  addr.country_code || 'GB',
+        contact_email:     body.contact_email || null,
+        updated_at:        nowIso,
+      })
+      .eq('payment_ref', externalId)
+    if (orderError) console.error('Could not record sent print order:', orderError.message, externalId)
+
+    // Mark the payment as used so it can't print a second book.
+    if (isCredit) {
+      // Only now, with the job accepted, is the included book used up.
+      if (meta.creditId) {
+        const { error: creditError } = await supabaseAdmin
+          .from('print_credits')
+          .update({ used_at: nowIso, used_for_story: meta.storyId || null, print_session_id: externalId })
+          .eq('id', meta.creditId)
+          .is('used_at', null)
+        if (creditError) console.error('Could not mark print credit used:', creditError.message, meta.creditId)
+      }
+      const { error: markError } = await supabaseAdmin
+        .from('print_sessions')
+        .update({ lulu_job_id: jobId })
+        .eq('id', creditRow.id)
+      if (markError) console.error('Could not mark credit session as printed:', markError.message)
+    } else {
+      await stripe.checkout.sessions.update(session.id, { metadata: { ...meta, luluJobId: jobId } })
+        .catch((e) => console.error('Could not mark session as printed:', e.message))
+    }
+
+    await printOrders.sendOrderConfirmation({ supabaseAdmin, resend, paymentRef: externalId })
     res.status(response.status).json(data)
   } catch (err) {
     console.error('Lulu print job error:', err.message)
