@@ -9,7 +9,7 @@
     <div class="text-center">
       <p :class="compact ? 'text-base text-stone-700' : 'text-lg text-stone-700'">
         <template v-if="justSaved">Thank you — that's saved. Here's the next one.</template>
-        <template v-else>Hello {{ storytellerName }}. A question from {{ fromName }}:</template>
+        <template v-else>Hello {{ storytellerName || 'there' }}. A question from {{ fromName }}:</template>
       </p>
       <p v-if="answeredSoFar === 0" class="mt-1 text-stone-500" :class="compact ? 'text-sm' : 'text-base'">
         Start wherever you like. There's no rush, and you can stop any time.

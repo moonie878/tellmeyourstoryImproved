@@ -40,7 +40,9 @@ export function linkUrl(token: string): string {
 
 /** The default message, in the family's own words. Editable before sending. */
 export function defaultMessage(storytellerName: string, fromName: string, url: string): string {
-  const to = storytellerName.trim() || 'there'
+  // "them" is what older links saved when no name was given.
+  const name = storytellerName.trim()
+  const to = name && name !== 'them' ? name : 'there'
   const from = fromName.trim()
   return `Hi ${to}, I'd love to hear your stories properly, the ones I've never asked about. ` +
     `Here's the first question. There's no app or password, and you can just talk: ${url}` +

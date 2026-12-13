@@ -23,6 +23,8 @@ type AnalyticsEvent =
   | 'first_question_answered'
   | 'example_story_clicked'
   | 'login_completed'
+  | 'login_email_not_confirmed'
+  | 'confirmation_resent'
   | 'signup_completed'
   // Tribute video
   | 'tribute_step_reached'
@@ -53,11 +55,14 @@ type AnalyticsEvent =
    | 'storyteller_answered'
    | 'storyteller_opened'
    | 'onboarding_listen_opened'
+  | 'onboarding_skipped'
+  | 'story_load_failed'
    | 'onboarding_listen_offered'
    | 'home_listen_opened'
    | 'listen_cta_clicked'
   // Storyteller invite (first screen of a new story, invite window)
   | 'storyteller_link_created'
+  | 'storyteller_link_edited'
   | 'storyteller_invite_sent'
   | 'invite_screen_shown'
   | 'invite_channel_tapped'

@@ -1952,11 +1952,11 @@ async function notifyOwnerOfAnswer(link, ctx, sectionId, answer) {
 
     const section = ctx.sections.find((s) => s.id === sectionId)
     const askedQuestion = section?.question || ''
-    const who = escapeHtml(link.storyteller_name)
+    const who = escapeHtml(storytellerDisplayName(link))
     await resend.emails.send({
       from: 'Tell Me Your Story <mark-griffiths@tellmeyourstory.uk>',
       to: owner.email,
-      subject: `${link.storyteller_name} just answered a question`,
+      subject: `${storytellerDisplayName(link)} just answered a question`,
       html: `
         <div style="font-family: Georgia, serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
           <h1 style="font-size: 22px; color: #1C1917;">${who} just answered a question</h1>
@@ -1965,9 +1965,9 @@ async function notifyOwnerOfAnswer(link, ctx, sectionId, answer) {
             <p style="font-size: 16px; color: #3C3530; line-height: 1.7; margin: 0;">“${escapeHtml(excerpt(answer, 280))}”</p>
           </div>
           <div style="margin: 28px 0; text-align: center;">
-            <a href="${SITE_URL}/story/${ctx.project.id}" style="display: inline-block; background: #7C5C3B; color: white; padding: 12px 32px; border-radius: 100px; font-size: 14px; text-decoration: none; font-weight: 500;">Read it in “${escapeHtml(ctx.project.title || 'your story')}”</a>
+            <a href="${SITE_URL}/story/${ctx.project.id}?q=${encodeURIComponent(sectionId)}" style="display: inline-block; background: #7C5C3B; color: white; padding: 12px 32px; border-radius: 100px; font-size: 14px; text-decoration: none; font-weight: 500;">Read it in “${escapeHtml(ctx.project.title || 'your story')}”</a>
           </div>
-          <p style="font-size: 12px; color: #8C847E;">You're getting this because you invited ${who} to answer questions in your story.</p>
+          <p style="font-size: 12px; color: #8C847E;">You're getting this because you invited ${escapeHtml(storytellerDisplayName(link, 'your storyteller'))} to answer questions in your story.</p>
         </div>`,
     })
     await supabaseAdmin.from('storyteller_links').update({ last_owner_notified_at: new Date().toISOString() }).eq('id', link.id)
@@ -2314,7 +2314,7 @@ function storytellerUnsubscribeHeaders(link) {
 function storytellerPromptEmail(link, ctx, section, isInvite) {
   const url = `${SITE_URL}/tell/${link.token}?q=${encodeURIComponent(section.id)}`
   const stopUrl = `${SITE_URL}/tell/${link.token}?stop=1`
-  const name = escapeHtml(link.storyteller_name)
+  const name = escapeHtml(storytellerDisplayName(link, ''))
   const from = escapeHtml(link.from_name)
   const intro = isInvite
     ? `<p style="font-size: 16px; color: #5C534E; line-height: 1.7;">${from} would love to hear your stories, and has set up a little book of questions for you. There's nothing to download and no password — just tap the button, then talk or type your answer.</p>`
@@ -2324,7 +2324,7 @@ function storytellerPromptEmail(link, ctx, section, isInvite) {
     subject: isInvite ? `${link.from_name} has a question for you` : `This week's question from ${link.from_name}`,
     html: `
       <div style="font-family: Georgia, serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-        <p style="font-size: 16px; color: #5C534E; line-height: 1.7;">Hello ${name},</p>
+        <p style="font-size: 16px; color: #5C534E; line-height: 1.7;">${name ? `Hello ${name},` : 'Hello,'}</p>
         ${intro}
         <div style="background: #F5F0E8; border-radius: 16px; padding: 28px 24px; margin: 28px 0; text-align: center;">
           <p style="font-size: 13px; color: #86664A; letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 12px;">${escapeHtml(section.chapter || 'Your story')}</p>
@@ -2363,7 +2363,7 @@ app.post('/storyteller-links/:id/invite', async (req, res) => {
     if (!link.storyteller_email) return res.status(400).json({ error: 'Add their email address first' })
     // They tapped "Stop these emails" themselves: the family can't override that.
     if (link.emails_stopped_at) {
-      return res.status(409).json({ error: `${link.storyteller_name} asked us to stop emailing, so we can't send this. You can still send them the link yourself.` })
+      return res.status(409).json({ error: `${storytellerDisplayName(link, 'They')} asked us to stop emailing, so we can't send this. You can still send them the link yourself.` })
     }
 
     // Guard against repeated clicks

@@ -140,7 +140,7 @@
         <StorytellerQuestionCard
           class="mt-4"
           compact
-          :storyteller-name="displayName"
+          :storyteller-name="storytellerName"
           :from-name="fromName || 'you'"
           :chapter="firstQuestion?.chapter"
           :question="firstQuestion?.question || 'Where and when were you born?'"
@@ -265,13 +265,13 @@ async function ensureLink() {
     const existing = await getLink(props.projectId)
     if (existing) {
       link.value = existing
-      if (existing.storyteller_name) storytellerName.value = existing.storyteller_name
+      if (existing.storyteller_name && existing.storyteller_name !== 'them') storytellerName.value = existing.storyteller_name
       if (existing.from_name) fromName.value = existing.from_name
       return
     }
     link.value = await createLink({
       projectId: props.projectId,
-      storytellerName: storytellerName.value || 'them',
+      storytellerName: storytellerName.value, // blank if not given yet: never "them"
       fromName: fromName.value,
     })
     track('storyteller_link_created', { withEmail: false, weekly: false, source: 'first_screen' })
