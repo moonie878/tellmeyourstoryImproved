@@ -2148,13 +2148,12 @@ app.post('/storyteller/:token/recording', upload.single('audio'), async (req, re
 })
 
 // Storyteller turns weekly emails off (link in every email)
-app.post('/storyteller/:token/stop-emails', async (req, res) => {
-  const link = await getStorytellerLink(req.params.token)
-  if (!link) return res.status(404).json({ error: 'Link not found' })
+/** Stops the weekly questions. Returns false if the database refused. */
+async function stopStorytellerEmails(link) {
   const { error } = await supabaseAdmin.from('storyteller_links').update({ paused: true }).eq('id', link.id)
   if (error) {
     console.error('Storyteller stop error:', error.message)
-    return res.status(500).json({ error: 'Could not stop the emails' })
+    return false
   }
   // Mark it as the storyteller's own choice, which the family can't undo
   // (see storyteller_links_invite.sql). Separate update so `paused` above still
@@ -2162,7 +2161,57 @@ app.post('/storyteller/:token/stop-emails', async (req, res) => {
   const { error: stopErr } = await supabaseAdmin.from('storyteller_links')
     .update({ emails_stopped_at: new Date().toISOString() }).eq('id', link.id)
   if (stopErr) console.warn('emails_stopped_at not set:', stopErr.message)
+  return true
+}
+
+/** A plain page for a storyteller who opened the unsubscribe link directly. */
+function storytellerStopPage(heading, body, button = '') {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>${heading}</title></head>
+    <body style="font-family:Georgia,serif;background:#F5F0E8;margin:0;padding:60px 20px;">
+      <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:20px;padding:40px 28px;text-align:center;">
+        <h1 style="font-size:24px;color:#1C1917;margin:0 0 14px;">${heading}</h1>
+        <p style="font-size:17px;color:#5C534E;line-height:1.7;margin:0;">${body}</p>
+        ${button}
+      </div>
+    </body></html>`
+}
+
+// Mail apps' own "Unsubscribe" button POSTs here (one-click). The "Stop these
+// emails" page posts here too, with ?page=1, and gets a page back.
+app.post('/storyteller/:token/stop-emails', async (req, res) => {
+  const asPage = req.query.page === '1'
+  const link = await getStorytellerLink(req.params.token)
+  if (!link) {
+    return asPage
+      ? res.status(404).send(storytellerStopPage('Link not found', 'This link has expired. The emails may already have stopped.'))
+      : res.status(404).json({ error: 'Link not found' })
+  }
+  const ok = await stopStorytellerEmails(link)
+  if (asPage) {
+    return ok
+      ? res.send(storytellerStopPage("That's done", "You won't get any more questions by email. Your answers are all kept safe."))
+      : res.status(500).send(storytellerStopPage('Something went wrong', 'Please try again in a minute.'))
+  }
+  if (!ok) return res.status(500).json({ error: 'Could not stop the emails' })
   res.json({ ok: true })
+})
+
+// Opening the unsubscribe link directly (a mail app without one-click). It
+// asks first rather than stopping on a GET, because link checkers open links
+// in emails and would otherwise stop the questions without anyone choosing to.
+app.get('/storyteller/:token/stop-emails', async (req, res) => {
+  const link = await getStorytellerLink(req.params.token)
+  if (!link) return res.status(404).send(storytellerStopPage('Link not found', 'This link has expired. The emails may already have stopped.'))
+  const action = `/storyteller/${encodeURIComponent(req.params.token)}/stop-emails?page=1`
+  res.send(storytellerStopPage(
+    'Stop the weekly questions?',
+    `You won't get any more questions from ${escapeHtml(link.from_name || 'your family')} by email. Your answers are all kept safe.`,
+    `<form method="post" action="${action}" style="margin:28px 0 0;">
+       <button type="submit" style="background:#7C5C3B;color:#fff;border:0;padding:14px 32px;border-radius:100px;font-size:17px;font-family:inherit;cursor:pointer;">Stop these emails</button>
+     </form>`,
+  ))
 })
 
 /**
