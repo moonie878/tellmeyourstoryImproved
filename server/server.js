@@ -509,18 +509,41 @@ app.post('/register-contact', async (req, res) => {
 
 // ─── Unsubscribe ──────────────────────────────────────────────────────────────
 
-function unsubscribeToken(email) {
-  return crypto
-    .createHmac('sha256', process.env.UNSUBSCRIBE_SECRET || 'change-me')
-    .update(email.toLowerCase())
-    .digest('hex')
-    .slice(0, 32)
-}
-
+// Tokens are signed with UNSUBSCRIBE_SECRET, with no fallback (security.js).
+// Without the secret a link carries no token, so the page asks them to reply.
 function unsubscribeUrl(email) {
   const e = encodeURIComponent(email.toLowerCase())
-  return `${process.env.SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'}/unsubscribe?e=${e}&t=${unsubscribeToken(email)}`
+  const t = security.unsubscribeToken(email)
+  return `${process.env.SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'}/unsubscribe?e=${e}${t ? `&t=${t}` : ''}`
 }
+
+/** Marks the contact unsubscribed in Resend. Throws if Resend refuses. */
+async function unsubscribeInResend(email) {
+  const r = await fetch(`https://api.resend.com/contacts/${encodeURIComponent(String(email))}`, {
+    method: 'PATCH',
+    headers: {
+      'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ unsubscribed: true }),
+  })
+  if (!r.ok && r.status !== 404) throw new Error(`Resend ${r.status}`)
+}
+
+// One-click unsubscribe (RFC 8058): Gmail and Apple Mail POST to the same URL
+// as the link, with the e and t in the query string. No page, just a status.
+app.post('/unsubscribe', async (req, res) => {
+  const { e: email, t: token } = req.query
+  if (!security.unsubscribeTokenValid(email, token)) return res.status(400).send('Link not valid')
+  try {
+    await unsubscribeInResend(email)
+    console.log('Unsubscribed (one-click):', email)
+    res.status(200).send('Unsubscribed')
+  } catch (err) {
+    console.error('One-click unsubscribe error:', err.message)
+    res.status(500).send('Could not unsubscribe')
+  }
+})
 
 app.get('/unsubscribe', async (req, res) => {
   const { e: email, t: token } = req.query
@@ -537,19 +560,12 @@ app.get('/unsubscribe', async (req, res) => {
       </div>
     </body></html>`
 
-  if (!email || !token || token !== unsubscribeToken(String(email))) {
+  if (!security.unsubscribeTokenValid(email, token)) {
     return res.status(400).send(page('Link not valid', 'That unsubscribe link looks incomplete. Reply to any of my emails and I\'ll remove you manually.'))
   }
 
   try {
-    await fetch(`https://api.resend.com/contacts/${encodeURIComponent(String(email))}`, {
-      method: 'PATCH',
-      headers: {
-        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ unsubscribed: true }),
-    })
+    await unsubscribeInResend(email)
 
     console.log('Unsubscribed:', email)
     res.send(page('You\'re unsubscribed', 'You won\'t hear from me again. If it was a mistake, just sign up again on the site.'))
