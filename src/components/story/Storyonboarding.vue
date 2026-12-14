@@ -127,7 +127,8 @@
     </div>
 
     <p class="mt-6 text-center text-sm text-stone-500">
-      <template v-if="moreQuestions > 0">You'll be able to answer {{ moreQuestions }} more questions to build your full story.</template>
+      <template v-if="freeMessage">{{ freeMessage }}</template>
+      <template v-else-if="moreQuestions > 0 && freeLimit == null">You'll be able to answer {{ moreQuestions }} more questions to build your full story.</template>
       <template v-else>You've used the free questions — unlock the rest to carry on.</template>
     </p>
     <p class="mt-4 text-center">
@@ -243,7 +244,8 @@
 
     <div class="mt-8 text-center">
       <p class="text-base text-stone-700">
-        <template v-if="moreQuestions > 0">{{ moreQuestions }} more questions to go.</template>
+        <template v-if="freeMessage">{{ freeMessage }}</template>
+        <template v-else-if="moreQuestions > 0 && freeLimit == null">{{ moreQuestions }} more questions to go.</template>
         <template v-else>You've used the free questions — unlock the rest to carry on.</template>
         <span class="text-stone-500">Every answer becomes another page.</span>
       </p>
@@ -269,6 +271,8 @@ const props = defineProps<{
   firstSection: StorySection | null
   totalSections: number
   projectId: string
+  /** Free answers allowed on this story; null when it's paid for (no limit). */
+  freeLimit?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -280,6 +284,18 @@ const emit = defineEmits<{
 
 /** Never negative: 0 if the questions didn't load. */
 const moreQuestions = computed(() => Math.max(0, props.totalSections - 1))
+
+/**
+ * Free stories: how many more they can answer before paying, after this first
+ * one (never more than the questions there are). '' on a paid story, and at 0
+ * so the "unlock the rest" line shows instead.
+ */
+const freeMessage = computed(() => {
+  if (props.freeLimit == null) return ''
+  const left = Math.min(moreQuestions.value, Math.max(0, props.freeLimit - 1))
+  if (left === 0) return ''
+  return `You can answer ${left} more free question${left === 1 ? '' : 's'}, then unlock the rest whenever you're ready.`
+})
 
 const phase = ref<'question' | 'preview'>('question')
 const answer = ref('')

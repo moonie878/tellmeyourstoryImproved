@@ -323,7 +323,7 @@
           </div>
           <div class="mt-8 border-t border-[#2C2420] pt-6">
             <p class="text-xs text-[#5C534E]">
-              Printed by Lulu Press · Royal Mail 2nd Class · Delivered in 10–14 days · Available on all paid tiers
+              Printed by Lulu Press · UK delivery, usually 10–14 days · Available on all paid tiers
             </p>
           </div>
         </div>
@@ -568,7 +568,7 @@ const printedBookFeatures = [
   'Chapters, layouts and cover image',
   'QR codes printed next to voice answers',
   'Family scan to hear their voice',
-  'Shipped UK-wide via Royal Mail',
+  'UK delivery, usually 10–14 days',
   'Available on all paid tiers',
 ]
 
