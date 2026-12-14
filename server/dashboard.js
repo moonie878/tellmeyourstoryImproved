@@ -198,6 +198,15 @@ function shapeFast(f, giftProducts) {
     { job: 'gift-deliveries', label: 'Gift delivery', every: 'every 10 minutes', redAfterMin: 30 },
     { job: 'print-address-reminders', label: 'Print address reminders', every: 'every 15 minutes', redAfterMin: 90 },
     { job: 'storyteller-prompts', label: 'Storyteller prompts', every: 'daily', amberAfterMin: 26 * 60 },
+    // Batch 5b: every scheduled job reports in. Schedules not written down
+    // anywhere are assumed daily (amber after 26 hours); correct as needed.
+    { job: 'payment-reconcile', label: 'Payment check', every: 'daily', amberAfterMin: 26 * 60 },
+    { job: 'nurture-gate-email', label: 'Free-limit nudge', every: 'daily', amberAfterMin: 26 * 60 },
+    { job: 'trustpilot-ask', label: 'Trustpilot ask', every: 'daily', amberAfterMin: 26 * 60 },
+    { job: 'activation-email', label: 'Activation email', every: 'daily', amberAfterMin: 26 * 60 },
+    { job: 'milestone-emails', label: 'Milestone emails', every: 'daily', amberAfterMin: 26 * 60 },
+    { job: 'gift-progress', label: 'Gift progress emails', every: 'daily', amberAfterMin: 26 * 60 },
+    { job: 'dormant-stories', label: 'Dormant stories clean-up', every: 'daily', amberAfterMin: 26 * 60 },
   ].map((j) => {
     const r = (f.cron || []).find((x) => x.job === j.job)
     const okAge = r?.last_ok_at ? (now - new Date(r.last_ok_at).getTime()) / MIN : null

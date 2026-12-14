@@ -770,9 +770,24 @@ function gateEmailTwo({ firstName, total, storyUrl, email }) {
   }
 }
 
+// ─── Cron heartbeat for jobs that reply in several places ────────────────────
+/**
+ * Records the run on the dashboard's cron panel once the reply has gone:
+ * a 2xx reply counts as OK, anything else as failed. Preview runs (dry=1)
+ * aren't recorded, the same as gift-deliveries and the others.
+ */
+function cronHeartbeat(req, res, job) {
+  if (req.query.dry === '1') return
+  res.on('finish', () => {
+    const ok = res.statusCode < 400
+    recordCronRun(supabaseAdmin, job, ok, ok ? null : `HTTP ${res.statusCode}`)
+  })
+}
+
 app.get('/cron/nurture-gate-email', async (req, res) => {
   // Protect with a secret so only your cron service can call it
   if (!security.cronKeyOk(req, res)) return
+  cronHeartbeat(req, res, 'nurture-gate-email')
 
   const dryRun = req.query.dry === '1' // ?dry=1 → report who WOULD be emailed, send nothing
   const report = []
@@ -888,6 +903,7 @@ const REVIEW_MIN_ACCOUNT_DAYS = 7
 
 app.get('/cron/trustpilot-ask', async (req, res) => {
   if (!security.cronKeyOk(req, res)) return
+  cronHeartbeat(req, res, 'trustpilot-ask')
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1026,6 +1042,7 @@ const ACTIVATION_MAX_HOURS = 96
 
 app.get('/cron/activation-email', async (req, res) => {
   if (!security.cronKeyOk(req, res)) return
+  cronHeartbeat(req, res, 'activation-email')
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1211,6 +1228,7 @@ function milestoneEmail({ firstName, total, milestone, storyTitle, storyUrl, ema
 
 app.get('/cron/milestone-emails', async (req, res) => {
   if (!security.cronKeyOk(req, res)) return
+  cronHeartbeat(req, res, 'milestone-emails')
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1421,6 +1439,7 @@ function giftProgressEmail({ email, recipientName, total, milestone, question, a
 
 app.get('/cron/gift-progress', async (req, res) => {
   if (!security.cronKeyOk(req, res)) return
+  cronHeartbeat(req, res, 'gift-progress')
 
   const dryRun = req.query.dry === '1'
   const report = []
@@ -1680,6 +1699,7 @@ function dormantFinalEmail({ firstName, storyTitle, question, storyUrl, email })
 
 app.get('/cron/dormant-stories', async (req, res) => {
   if (!security.cronKeyOk(req, res)) return
+  cronHeartbeat(req, res, 'dormant-stories')
 
   const dryRun = req.query.dry === '1'
   const maxPerRun = Math.min(Math.max(parseInt(req.query.max, 10) || DORMANT_MAX_PER_RUN, 1), 200)
