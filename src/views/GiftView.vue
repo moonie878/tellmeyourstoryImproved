@@ -2,33 +2,49 @@
   <!-- Success state -->
   <div v-if="route.query.success" class="min-h-screen bg-[#F5F0E8] flex items-center justify-center px-5">
     <div class="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-sm">
-      <p class="text-5xl">🎁</p>
-      <h1 class="mt-4 font-display text-2xl font-bold text-stone-900">Gift purchased</h1>
-      <template v-if="route.query.scheduled">
-        <p class="mt-3 text-sm leading-6 text-stone-600">
-          We'll email your gift to them at the time you chose. We're sending you a confirmation now,
-          with the gift link as a backup.
+      <!-- Only once the webhook has saved the gift (it's what sends the email). -->
+      <template v-if="giftWait === 'ready'">
+        <p class="text-5xl">🎁</p>
+        <h1 class="mt-4 font-display text-2xl font-bold text-stone-900">Gift purchased</h1>
+        <template v-if="route.query.scheduled">
+          <p class="mt-3 text-sm leading-6 text-stone-600">
+            We'll email your gift to them at the time you chose. We're sending you a confirmation now,
+            with the gift link as a backup.
+          </p>
+          <p class="mt-3 text-sm leading-6 text-stone-600">
+            Need to change the date or their address? Just reply to your confirmation email.
+          </p>
+        </template>
+        <template v-else>
+          <p class="mt-3 text-sm leading-6 text-stone-600">
+            We're sending your gift link to your email now. Share it with them whenever you're ready.
+          </p>
+          <p class="mt-3 text-sm leading-6 text-stone-600">
+            Giving it in person? Print the email or write the link in a card — it works whenever they open it,
+            and there's no deadline to use it.
+          </p>
+        </template>
+        <p class="mt-4 text-xs text-stone-400">
+          Can't find the email? Check your spam folder or contact
+          <a href="mailto:hello@tellmeyourstory.uk" class="text-[#7C5C3B] hover:underline">hello@tellmeyourstory.uk</a>
         </p>
-        <p class="mt-3 text-sm leading-6 text-stone-600">
-          Need to change the date or their address? Just reply to your confirmation email.
-        </p>
+        <router-link to="/" class="mt-6 inline-block rounded-full bg-[#7C5C3B] px-6 py-2.5 text-sm font-medium text-white transition hover:opacity-90">
+          Back to home
+        </router-link>
       </template>
       <template v-else>
-        <p class="mt-3 text-sm leading-6 text-stone-600">
-          We're sending your gift link to your email now. Share it with them whenever you're ready.
-        </p>
-        <p class="mt-3 text-sm leading-6 text-stone-600">
-          Giving it in person? Print the email or write the link in a card — it works whenever they open it,
-          and there's no deadline to use it.
-        </p>
+        <p class="text-5xl">🎁</p>
+        <h1 class="mt-4 font-display text-2xl font-bold text-stone-900">Thank you</h1>
+        <p v-if="giftWait === 'checking'" class="mt-3 text-sm leading-6 text-stone-600" role="status">Confirming your payment…</p>
+        <template v-else>
+          <p class="mt-3 text-sm leading-6 text-stone-600" role="status">We're just confirming your payment, this can take a minute.</p>
+          <p v-if="giftWait === 'error'" class="mt-3 text-sm leading-6 text-stone-600">
+            If this doesn't update, email
+            <a href="mailto:hello@tellmeyourstory.uk" class="font-semibold text-[#7C5C3B] underline">hello@tellmeyourstory.uk</a>.
+          </p>
+          <button type="button" class="mt-5 min-h-[44px] rounded-full border border-stone-300 px-6 text-sm font-semibold text-stone-800" @click="confirmGiftPayment">Refresh</button>
+        </template>
       </template>
-      <p class="mt-4 text-xs text-stone-400">
-        Can't find the email? Check your spam folder or contact
-        <a href="mailto:hello@tellmeyourstory.uk" class="text-[#7C5C3B] hover:underline">hello@tellmeyourstory.uk</a>
-      </p>
-      <router-link to="/" class="mt-6 inline-block rounded-full bg-[#7C5C3B] px-6 py-2.5 text-sm font-medium text-white transition hover:opacity-90">
-        Back to home
-      </router-link>
     </div>
   </div>
 
@@ -553,6 +569,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { waitForPayment, type PaymentWait } from '../lib/paymentStatus'
 import { PRINTED_BOOK_FROM_PRICE, PRINT_DELIVERY_NOTE } from '../lib/printPricing'
 import { isChristmasSeason } from '../lib/christmas'
 import {
@@ -564,6 +581,17 @@ const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryim
 const printFrom = PRINTED_BOOK_FROM_PRICE.toFixed(2)
 
 const route = useRoute()
+
+// Gift success page: "Gift purchased" only once the webhook has saved it.
+// A return address without a session id (a checkout started before this
+// change) can't be checked, so it shows the old page straight away.
+const giftWait = ref<'checking' | PaymentWait>('checking')
+async function confirmGiftPayment() {
+  const sessionId = typeof route.query.session_id === 'string' ? route.query.session_id : ''
+  if (!sessionId) { giftWait.value = 'ready'; return }
+  giftWait.value = 'checking'
+  giftWait.value = await waitForPayment(sessionId)
+}
 
 // Campaign discounts live on the SERVER (GIFT_CAMPAIGNS in server.js), so the
 // price charged can't be changed from the browser. We only ask the server
@@ -592,6 +620,7 @@ const showChristmasNote = computed(() => campaignKey === 'christmas' && isChrist
 const christmasSeason = isChristmasSeason()
 
 onMounted(async () => {
+  if (route.query.success) void confirmGiftPayment()
   // Always ask: a site-wide sale applies even without a campaign link. The
   // server returns the bigger of the campaign and the sale, the same figure
   // checkout charges, so the page can never show a price checkout won't honour.

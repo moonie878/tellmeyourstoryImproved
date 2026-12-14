@@ -157,6 +157,12 @@
     <!-- ── Status messages ─────────────────────────────────────────────────── -->
     <div class="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
       <p v-if="paymentMessage" class="mb-3 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{{ paymentMessage }}</p>
+      <p v-else-if="paymentWait === 'checking'" class="mb-3 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-600" role="status">Thank you — confirming your payment…</p>
+      <div v-else-if="paymentWait === 'pending' || paymentWait === 'error'" class="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+        <p>We're just confirming your payment, this can take a minute.</p>
+        <p v-if="paymentWait === 'error'" class="mt-1">If this doesn't update, email <a href="mailto:hello@tellmeyourstory.uk" class="font-semibold underline">hello@tellmeyourstory.uk</a>.</p>
+        <button type="button" class="mt-2 min-h-[44px] rounded-full border border-amber-300 bg-white px-4 text-sm font-semibold text-amber-900" @click="confirmPayment">Refresh</button>
+      </div>
       <p v-if="cancelMessage" class="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">{{ cancelMessage }}</p>
       <p v-if="pdfSettingsSaved" class="mb-3 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{{ pdfSettingsSaved }}</p>
       <ExportSuccessBanner
@@ -204,6 +210,7 @@
   :first-section="sections[0] || null"
   :total-sections="sections.length"
   :project-id="projectId"
+  :free-limit="hasCurrentStoryAccess ? null : FREE_QUESTION_LIMIT"
   @answer-submitted="handleOnboardingAnswer"
   @image-upload="handleImageUpload"
   @continue="handleOnboardingContinue"
@@ -443,6 +450,7 @@ import StorytellerInviteModal from '../components/story/StorytellerInviteModal.v
 import { storytellerFor } from '../data/storyTypes'
 import { isGiftRecipient } from '../lib/storytellerInvite'
 import UpgradeGateModal from '../components/story/Upgradegatemodal.vue'
+import { waitForPayment, type PaymentWait } from '../lib/paymentStatus'
 
 const route = useRoute()
 const router = useRouter()
@@ -514,6 +522,10 @@ const hasImageExportAccess    = ref(false)
 const saveStatus      = ref('')
 const saveError       = ref('')
 const paymentMessage  = ref('')
+/** After Stripe: '' (nothing to show), checking, or still waiting (pending/error). */
+const paymentWait     = ref<'' | 'checking' | PaymentWait>('')
+let paymentSessionId  = ''
+let paymentPlan       = ''
 const cancelMessage   = ref('')
 const pdfSettingsSaved = ref('')
 
@@ -1052,18 +1064,44 @@ async function loadUserAccess() {
 async function checkPaymentStatus() {
   const paymentStatus = route.query.payment
   if (paymentStatus === 'success') {
-    await loadUserAccess()
-    // plan=keepsake comes from the £79 checkout's success URL (server.js).
-    paymentMessage.value = route.query.plan === 'keepsake'
-      ? 'Payment successful! Your hardback is included — order it when your story is ready.'
-      : hasImageExportAccess.value ? 'Payment successful! Image export is now unlocked.' : 'Payment successful! Your export is now unlocked.'
+    // Only say "successful" once the webhook has really granted access.
+    // Not awaited: the editor carries on loading while we wait.
+    paymentSessionId = typeof route.query.session_id === 'string' ? route.query.session_id : ''
+    paymentPlan = typeof route.query.plan === 'string' ? route.query.plan : ''
     cancelMessage.value = ''
+    void confirmPayment()
   }
   if (paymentStatus === 'cancelled') {
     cancelMessage.value = 'Payment was cancelled. You can try again whenever you are ready.'
     paymentMessage.value = ''
   }
   if (paymentStatus) router.replace({ path: route.path, query: {} })
+}
+
+/** Waits for the payment to be granted (up to ~20s), then shows the result. */
+async function confirmPayment() {
+  if (paymentWait.value === 'checking') return
+  paymentWait.value = 'checking'
+  let result: PaymentWait
+  if (paymentSessionId) {
+    result = await waitForPayment(paymentSessionId)
+  } else {
+    // A checkout started before session ids were added to the return
+    // address: fall back to looking for the access itself.
+    await loadUserAccess()
+    result = hasCurrentStoryAccess.value ? 'ready' : 'pending'
+  }
+  if (result !== 'ready') {
+    paymentWait.value = result
+    track('payment_confirm_waiting', { projectId, result })
+    return
+  }
+  await loadUserAccess()
+  paymentWait.value = ''
+  // plan=keepsake comes from the £79 checkout's success URL (server.js).
+  paymentMessage.value = paymentPlan === 'keepsake'
+    ? 'Payment successful! Your hardback is included — order it when your story is ready.'
+    : hasImageExportAccess.value ? 'Payment successful! Image export is now unlocked.' : 'Payment successful! Your export is now unlocked.'
 }
 
 async function exportPdfHandler() {
