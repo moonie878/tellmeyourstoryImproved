@@ -5,6 +5,7 @@ const { createClient } = require('@supabase/supabase-js')
 const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
 const printOrders = require('./printOrders')
+const payments = require('./payments')
 const security = require('./security')
 const writingAssist = require('./writingAssist')
 const { mountMail } = require('./mail')
@@ -204,232 +205,215 @@ app.post(
       return res.sendStatus(400)
     }
 
+    // Each step that must not be lost reports whether it worked. If any
+    // failed, we answer 500 and Stripe sends the event again (for up to three
+    // days). Every step is safe to repeat: access rows are only added when
+    // missing, and the purchase, gift, print order and print credit are each
+    // saved once per Stripe session, so a retry only finishes what failed.
+    const failedSteps = []
+    const stepFailed = (step, sessionId) => {
+      failedSteps.push(step)
+      console.error('Webhook step failed:', step, sessionId)
+    }
+
     if (event.type === 'checkout.session.completed') {
-           const session     = event.data.object
-      const userId      = session.metadata?.userId
-
-      // Stripe metadata is always strings, so an absent value can arrive as
-      // the text "null" or "undefined". `|| null` does not catch those — a
-      // non-empty string is truthy — which is how user_access ended up
-      // holding both real NULL and the four characters 'null'.
-      const rawStoryType = session.metadata?.storyType
-      const storyType =
-        !rawStoryType || rawStoryType === 'null' || rawStoryType === 'undefined'
-          ? null
-          : rawStoryType
-
-      const purchaseType = session.metadata?.purchaseType || 'single_story'
-
-      console.log('Payment completed, purchaseType:', purchaseType, 'userId:', userId)
-
-       await recordPurchase({ session, event, supabaseAdmin })
-
-      // A paid print order is written down now, before the address screen, so
-      // closing the tab can't lose it. It shows in admin Purchases as
-      // "awaiting address" and gets a reminder email after an hour.
-      if (purchaseType === 'printed_book') {
-        await printOrders.recordPaidPrintOrder({
-          supabaseAdmin, session, paidAt: new Date(event.created * 1000).toISOString(),
-        })
-      }
-
-      // ── Analytics: one purchase_completed event for every kind of payment ──
-      // distinct_id = Supabase user id, the same id the site passes to
-      // posthog.identify(), so this lands on the same person as their funnel.
-      // Gifts and tribute videos can be bought logged out → fall back to email.
-      const buyerEmailForTracking =
-        session.customer_details?.email || session.metadata?.buyerEmail || null
-      const kind =
-        session.metadata?.product === 'tribute-video' ? 'tribute_video' : purchaseType
-
-      // A fully-discounted order is a test, not a sale. It still processes
-      // normally below — access is granted, the book prints — but it must not
-      // land in PostHog, or every conversion rate is inflated by our own
-      // testing. Two of September's six "purchases" were 100%-off test books.
-      const amountPaid = session.amount_total || 0
-
-      if (amountPaid === 0) {
-        console.log('Zero-value order — not tracked as a purchase:', session.id)
-      } else {
-        await trackServerEvent({
-          event: 'purchase_completed',
-          distinctId: userId || buyerEmailForTracking,
-          uuid: uuidFrom(`stripe:${session.id}`),
-          timestamp: new Date(event.created * 1000).toISOString(),
-          properties: {
-            purchase_type:     kind,
-            story_type:        storyType,
-            amount_gbp:        amountPaid / 100,
-            discount_gbp:      (session.total_details?.amount_discount || 0) / 100,
-            currency:          session.currency,
-            promo_used:        (session.total_details?.amount_discount || 0) > 0,
-            gift_product:      session.metadata?.productKey || undefined,
-            stripe_session_id: session.id,
-            logged_in:         Boolean(userId),
-          },
-        })
-      }
-
-      // ── Gift purchase ──────────────────────────────────────────────────────
-      if (purchaseType === 'gift') {
-        const {
-          productKey, buyerEmail, recipientEmail, recipientName,
-          giftMessage, accessType, variant, storyType: giftStoryType,
-          deliveryMode, deliverAt: rawDeliverAt, buyerDisplayName,
-        } = session.metadata
-
-        // Scheduled only if checkout validated all three. Anything else falls
-        // back to the original behaviour: the link goes to the buyer.
-        const deliverAtDate = rawDeliverAt ? new Date(rawDeliverAt) : null
-        const scheduled =
-          deliveryMode === 'scheduled' &&
-          deliverAtDate && !Number.isNaN(deliverAtDate.getTime()) &&
-          Boolean(recipientEmail)
-
-        // ignoreDuplicates + the unique index on stripe_session_id: if Stripe
-        // sends this webhook twice, the second insert returns no row and we
-        // skip the emails, instead of creating a second gift and emailing twice.
-        const { data: giftRows, error: giftError } = await supabaseAdmin
-          .from('gift_purchases')
-          .upsert({
-            stripe_session_id:  session.id,
-            product_key:        productKey,
-            buyer_email:        buyerEmail,
-            recipient_email:    recipientEmail || null,
-            recipient_name:     recipientName,
-            gift_message:       giftMessage,
-            access_type:        accessType,
-            variant,
-            story_type:         giftStoryType,
-            buyer_display_name: scheduled ? buyerDisplayName || null : null,
-            deliver_at:         scheduled ? deliverAtDate.toISOString() : null,
-          }, { onConflict: 'stripe_session_id', ignoreDuplicates: true })
-          .select('token')
-
-        const giftRecord = giftRows?.[0]
-
-        if (giftError) {
-          console.error('Gift record creation error:', giftError)
-        } else if (!giftRecord) {
-          console.log('Gift already recorded for this session, skipping emails:', session.id)
-        } else {
-          const redemptionUrl = redeemUrl(FRONTEND_URL, giftRecord.token)
-          const sendingNow = scheduled && deliverAtDate.getTime() <= Date.now()
-
-          // The buyer always hears straight away, with the link as a backup.
-          try {
-            await sendBuyerConfirmation({
-              resend,
-              to: buyerEmail,
-              recipientName,
-              giftMessage,
-              redemptionUrl,
-              schedule: scheduled ? { recipientEmail, deliverAt: deliverAtDate, sendingNow } : null,
-            })
-            console.log('Gift email sent to:', buyerEmail)
-            await addToResendContacts(buyerEmail)
-          } catch (emailErr) {
-            console.error('Gift email error:', buyerEmail, emailErr.message)
-          }
-
-          // The chosen time passed while they were paying: send it now. If
-          // this fails, the delivery cron retries it on its next run.
-          if (sendingNow) {
-            try {
-              const result = await deliverDueGifts({
-                supabaseAdmin, resend, frontendUrl: FRONTEND_URL, token: giftRecord.token,
-              })
-              console.log('Immediate gift delivery:', JSON.stringify(result))
-            } catch (deliverErr) {
-              console.error('Immediate gift delivery error:', deliverErr.message)
-            }
-          }
-        }
-      }
-
-           // ── Regular user purchase ──────────────────────────────────────────────
-      else if (userId) {
-        let accessRows = []
-
-        if (purchaseType === 'single_text') {
-          accessRows = [
-            { user_id: userId, access_type: 'story',  story_type: storyType },
-            { user_id: userId, access_type: 'export', variant: 'text_only' },
-          ]
-        } else if (purchaseType === 'single_images') {
-          accessRows = [
-            { user_id: userId, access_type: 'story',  story_type: storyType },
-            { user_id: userId, access_type: 'export', variant: 'with_images' },
-          ]
-        } else if (purchaseType === 'all_text') {
-          accessRows = [
-            { user_id: userId, access_type: 'story',  story_type: 'all' },
-            { user_id: userId, access_type: 'export', variant: 'text_only' },
-          ]
-               } else if (purchaseType === 'all_images') {
-          accessRows = [
-            { user_id: userId, access_type: 'story',  story_type: 'all' },
-            { user_id: userId, access_type: 'export', variant: 'with_images' },
-          ]
-        } else if (purchaseType === 'bundle_hardback') {
-          // The Keepsake, £79 — same access as all_images. What makes it a
-          // bundle is the print credit granted below, not the access rows.
-          accessRows = [
-            { user_id: userId, access_type: 'story',  story_type: 'all' },
-            { user_id: userId, access_type: 'export', variant: 'with_images' },
-          ]
-        }
-
-        // Every paid tier can order a printed book. /pricing says so in three
-        // places ("Available on all paid tiers"), and until October 2026 only
-        // all_images actually granted it — so three in four paying customers
-        // were told they could order a book and never saw the button.
-        // The printed book is a separate £21.99+ purchase, so there is nothing
-        // to protect here: anyone blocked is someone who cannot pay you.
-        if (accessRows.length > 0) {
-          accessRows.push({
-            user_id: userId,
-            access_type: 'print',
-                        variant: (purchaseType === 'all_images' || purchaseType === 'bundle_hardback') ? 'premium' : 'standard',
-          })
-        }
-
-        // Add to Resend contacts
-        const { data: { user: purchaseUser } } = await supabaseAdmin.auth.admin.getUserById(userId)
-        if (purchaseUser?.email) {
-          await addToResendContacts(purchaseUser.email)
-        }
-
-        if (accessRows.length > 0) {
-          const { error } = await supabaseAdmin
-            .from('user_access')
-            .upsert(accessRows, { onConflict: 'user_id,access_type,story_type,variant' })
-
-          if (error) console.error('Supabase access error:', error.message)
-          else console.log('Access granted for user:', userId)
-        }
-         if (purchaseType === 'bundle_hardback') {
-          const { error: creditError } = await supabaseAdmin
-            .from('print_credits')
-            .upsert(
-              { user_id: userId, source: 'bundle', stripe_session_id: session.id },
-              { onConflict: 'stripe_session_id' },
-            )
-          if (creditError) console.error('Print credit grant failed:', creditError.message, session.id)
-          else console.log('Print credit granted to', userId)
-        }
-      }
-      
-
-      // ── Tribute video ──────────────────────────────────────────────────────
-      if (session.metadata?.product === 'tribute-video') {
-        console.log('Tribute video payment for:', session.metadata?.subject_name)
+      const session = event.data.object
+      try {
+        await handleCheckoutCompleted(event, session, stepFailed)
+      } catch (err) {
+        // Anything unexpected also counts as a failure, so Stripe retries.
+        stepFailed('unexpected error', session?.id)
+        console.error('Webhook unexpected error:', err.message, session?.id)
       }
     }
 
+    if (failedSteps.length) return res.status(500).json({ received: false, failed: failedSteps })
     res.json({ received: true })
   }
 )
+
+async function handleCheckoutCompleted(event, session, stepFailed) {
+  const userId       = session.metadata?.userId
+  const storyType    = payments.cleanStoryType(session.metadata?.storyType)
+  const purchaseType = session.metadata?.purchaseType || 'single_story'
+
+  console.log('Payment completed, purchaseType:', purchaseType, 'session:', session.id)
+
+  if (!(await recordPurchase({ session, event, supabaseAdmin }))) stepFailed('purchase record', session.id)
+
+  // A paid print order is written down now, before the address screen, so
+  // closing the tab can't lose it. It shows in admin Purchases as
+  // "awaiting address" and gets a reminder email after an hour.
+  if (purchaseType === 'printed_book') {
+    const saved = await printOrders.recordPaidPrintOrder({
+      supabaseAdmin, session, paidAt: new Date(event.created * 1000).toISOString(),
+    })
+    if (!saved) stepFailed('print order', session.id)
+  }
+
+  // ── Analytics: one purchase_completed event for every kind of payment ──
+  // distinct_id = Supabase user id, the same id the site passes to
+  // posthog.identify(), so this lands on the same person as their funnel.
+  // Gifts and tribute videos can be bought logged out → fall back to email.
+  // The uuid is fixed per session, so a retried webhook doesn't count twice.
+  const buyerEmailForTracking =
+    session.customer_details?.email || session.metadata?.buyerEmail || null
+  const kind =
+    session.metadata?.product === 'tribute-video' ? 'tribute_video' : purchaseType
+
+  // A fully-discounted order is a test, not a sale. It still processes
+  // normally below — access is granted, the book prints — but it must not
+  // land in PostHog, or every conversion rate is inflated by our own
+  // testing. Two of September's six "purchases" were 100%-off test books.
+  const amountPaid = session.amount_total || 0
+
+  if (amountPaid === 0) {
+    console.log('Zero-value order — not tracked as a purchase:', session.id)
+  } else {
+    await trackServerEvent({
+      event: 'purchase_completed',
+      distinctId: userId || buyerEmailForTracking,
+      uuid: uuidFrom(`stripe:${session.id}`),
+      timestamp: new Date(event.created * 1000).toISOString(),
+      properties: {
+        purchase_type:     kind,
+        story_type:        storyType,
+        amount_gbp:        amountPaid / 100,
+        discount_gbp:      (session.total_details?.amount_discount || 0) / 100,
+        currency:          session.currency,
+        promo_used:        (session.total_details?.amount_discount || 0) > 0,
+        gift_product:      session.metadata?.productKey || undefined,
+        stripe_session_id: session.id,
+        logged_in:         Boolean(userId),
+      },
+    })
+  }
+
+  // ── Gift purchase ──────────────────────────────────────────────────────
+  if (purchaseType === 'gift') {
+    const {
+      productKey, buyerEmail, recipientEmail, recipientName,
+      giftMessage, accessType, variant, storyType: giftStoryType,
+      deliveryMode, deliverAt: rawDeliverAt, buyerDisplayName,
+    } = session.metadata
+
+    // Scheduled only if checkout validated all three. Anything else falls
+    // back to the original behaviour: the link goes to the buyer.
+    const deliverAtDate = rawDeliverAt ? new Date(rawDeliverAt) : null
+    const scheduled =
+      deliveryMode === 'scheduled' &&
+      deliverAtDate && !Number.isNaN(deliverAtDate.getTime()) &&
+      Boolean(recipientEmail)
+
+    // ignoreDuplicates + the unique index on stripe_session_id: if Stripe
+    // sends this webhook twice, the second insert returns no row and we
+    // skip the emails, instead of creating a second gift and emailing twice.
+    const { data: giftRows, error: giftError } = await supabaseAdmin
+      .from('gift_purchases')
+      .upsert({
+        stripe_session_id:  session.id,
+        product_key:        productKey,
+        buyer_email:        buyerEmail,
+        recipient_email:    recipientEmail || null,
+        recipient_name:     recipientName,
+        gift_message:       giftMessage,
+        access_type:        accessType,
+        variant,
+        story_type:         giftStoryType,
+        buyer_display_name: scheduled ? buyerDisplayName || null : null,
+        deliver_at:         scheduled ? deliverAtDate.toISOString() : null,
+      }, { onConflict: 'stripe_session_id', ignoreDuplicates: true })
+      .select('token')
+
+    const giftRecord = giftRows?.[0]
+
+    if (giftError) {
+      console.error('Gift record creation error:', giftError.message, session.id)
+      stepFailed('gift record', session.id)
+    } else if (!giftRecord) {
+      console.log('Gift already recorded for this session, skipping emails:', session.id)
+    } else {
+      const redemptionUrl = redeemUrl(FRONTEND_URL, giftRecord.token)
+      const sendingNow = scheduled && deliverAtDate.getTime() <= Date.now()
+
+      // The buyer always hears straight away, with the link as a backup.
+      // An email failure doesn't ask Stripe to retry: the gift is saved, and
+      // a retry would find it and skip the emails anyway.
+      try {
+        await sendBuyerConfirmation({
+          resend,
+          to: buyerEmail,
+          recipientName,
+          giftMessage,
+          redemptionUrl,
+          schedule: scheduled ? { recipientEmail, deliverAt: deliverAtDate, sendingNow } : null,
+        })
+        console.log('Gift email sent:', session.id)
+        await addToResendContacts(buyerEmail)
+      } catch (emailErr) {
+        console.error('Gift email error:', emailErr.message, session.id)
+      }
+
+      // The chosen time passed while they were paying: send it now. If
+      // this fails, the delivery cron retries it on its next run.
+      if (sendingNow) {
+        try {
+          const result = await deliverDueGifts({
+            supabaseAdmin, resend, frontendUrl: FRONTEND_URL, token: giftRecord.token,
+          })
+          console.log('Immediate gift delivery:', JSON.stringify(result))
+        } catch (deliverErr) {
+          console.error('Immediate gift delivery error:', deliverErr.message, session.id)
+        }
+      }
+    }
+  }
+
+  // ── Regular user purchase ──────────────────────────────────────────────
+  else if (userId) {
+    // Every paid tier can order a printed book, so each grant includes a
+    // print row (premium interior for the image tiers and the Keepsake).
+    const accessRows = payments.accessRowsFor(purchaseType, userId, storyType)
+
+    // Add to Resend contacts. Not a step that retries: it's marketing only.
+    try {
+      const { data } = await supabaseAdmin.auth.admin.getUserById(userId)
+      if (data?.user?.email) await addToResendContacts(data.user.email)
+    } catch (err) {
+      console.error('Resend contact add failed:', err.message, session.id)
+    }
+
+    if (accessRows.length > 0) {
+      const accessError = await payments.grantAccessRows(supabaseAdmin, userId, accessRows)
+      if (accessError) {
+        console.error('Supabase access error:', accessError.message, session.id)
+        stepFailed('access grant', session.id)
+      } else {
+        console.log('Access granted:', session.id)
+      }
+    }
+
+    if (purchaseType === 'bundle_hardback') {
+      const { error: creditError } = await supabaseAdmin
+        .from('print_credits')
+        .upsert(
+          { user_id: userId, source: 'bundle', stripe_session_id: session.id },
+          { onConflict: 'stripe_session_id', ignoreDuplicates: true },
+        )
+      if (creditError) {
+        console.error('Print credit grant failed:', creditError.message, session.id)
+        stepFailed('print credit', session.id)
+      } else {
+        console.log('Print credit granted:', session.id)
+      }
+    }
+  }
+
+  // ── Tribute video ──────────────────────────────────────────────────────
+  if (session.metadata?.product === 'tribute-video') {
+    console.log('Tribute video payment:', session.id)
+  }
+}
 
 
 
@@ -2646,7 +2630,7 @@ app.post('/create-checkout-session', async (req, res) => {
       ...(purchaseType === 'bundle_hardback' ? KEEPSAKE_CHECKOUT_TEXT : {}),
       // plan=keepsake lets the editor say the hardback is included, rather
       // than only that image export is unlocked.
-      success_url: `${FRONTEND_URL}/story/${projectId}?payment=success${purchaseType === 'bundle_hardback' ? '&plan=keepsake' : ''}`,
+      success_url: `${FRONTEND_URL}/story/${projectId}?payment=success${purchaseType === 'bundle_hardback' ? '&plan=keepsake' : ''}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${FRONTEND_URL}/story/${projectId}?payment=cancelled`,
       metadata: { userId, storyType: storyType || '', projectId: projectId || '', purchaseType: purchaseType || '' },
     })
@@ -3091,6 +3075,84 @@ await addToResendContacts(buyerEmail)
   } catch (err) {
     console.error('Gift checkout error:', err)
     res.status(500).json({ error: 'Failed to create gift checkout' })
+  }
+})
+
+// ─── Payment status (success pages) ──────────────────────────────────────────
+// The editor and gift success pages ask this every couple of seconds after
+// Stripe sends the customer back, and only say "Payment successful" once
+// what they bought has actually been saved by the webhook.
+// Answers { ready: true | false } and nothing else. A session that doesn't
+// exist is just "not yet", so the answer can't be used to probe Stripe.
+// Story purchases need the buyer's login; gift buyers are often signed out,
+// so a gift session id (unguessable, only in their own success URL) is enough.
+const CHECKOUT_SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/
+
+app.get('/payment-status', async (req, res) => {
+  const sessionId = String(req.query.session_id || '')
+  if (!CHECKOUT_SESSION_ID.test(sessionId)) return res.status(400).json({ error: 'Missing or invalid session id' })
+  if (security.rateLimited(res, 'payment-status', req.ip || 'unknown')) return
+
+  let session
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId)
+  } catch (err) {
+    if (err?.code === 'resource_missing') return res.json({ ready: false })
+    console.error('Payment status: Stripe lookup failed:', err.message)
+    return res.status(502).json({ error: 'Could not check the payment just now' })
+  }
+
+  const kind = payments.sessionKind(session)
+  if (kind === 'story' || kind === 'printed_book') {
+    const user = await security.requireSignedIn(supabaseAdmin, req, res)
+    if (!user) return
+    if (session.metadata?.userId !== user.id) return res.json({ ready: false })
+  } else if (kind !== 'gift') {
+    return res.json({ ready: false })
+  }
+
+  if (!payments.isSettled(session)) return res.json({ ready: false })
+  try {
+    const missing = await payments.missingForSession(supabaseAdmin, session)
+    res.json({ ready: missing.length === 0 })
+  } catch (err) {
+    console.error('Payment status check failed:', err.message, sessionId)
+    res.status(500).json({ error: 'Could not check the payment just now' })
+  }
+})
+
+// ─── Daily payment check (cron) ──────────────────────────────────────────────
+// Call daily: GET /cron/payment-reconcile?key=CRON_SECRET   (add &dry=1 to
+// see the result without emailing). Reads only. Compares Stripe's paid
+// sessions from the last 48 hours with what the database granted, and emails
+// Mark only when something is missing. Skips fully refunded sessions, tribute
+// videos (nothing is saved for them), the last 30 minutes (webhook may still
+// be on its way) and anything paid before payments.RECONCILE_FROM.
+const RECONCILE_ALERT_TO = process.env.RECONCILE_ALERT_TO || 'mark-griffiths@tellmeyourstory.uk'
+
+app.get('/cron/payment-reconcile', async (req, res) => {
+  if (!security.cronKeyOk(req, res)) return
+  const dryRun = req.query.dry === '1'
+  try {
+    const result = await payments.reconcilePayments({ stripe, supabaseAdmin })
+    let emailed = false
+    if (result.problems.length && !dryRun) {
+      const { error } = await resend.emails.send({
+        from: 'Tell Me Your Story <hello@tellmeyourstory.uk>',
+        to: RECONCILE_ALERT_TO,
+        subject: `Payment check: ${result.problems.length} paid order${result.problems.length === 1 ? '' : 's'} missing access`,
+        text: payments.reconcileEmailText(result),
+      })
+      if (error) throw new Error(`alert email failed: ${error.message}`)
+      emailed = true
+    }
+    console.log('Payment reconcile:', JSON.stringify({ checked: result.checked, problems: result.problems.length, emailed }))
+    res.json({ ...result, emailed, dryRun })
+    if (!dryRun) recordCronRun(supabaseAdmin, 'payment-reconcile', true)
+  } catch (err) {
+    console.error('Payment reconcile error:', err.message)
+    res.status(500).json({ error: err.message })
+    if (!dryRun) recordCronRun(supabaseAdmin, 'payment-reconcile', false, err.message)
   }
 })
 

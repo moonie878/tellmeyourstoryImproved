@@ -39,6 +39,7 @@ const LIMITS = {
   transcribe:             { max: 60, windowMs: HOUR }, // per account
   'storyteller-transcribe': { max: 40, windowMs: HOUR }, // per storyteller link
   'writing-assist':       { max: 30, windowMs: HOUR }, // per account
+  'payment-status':       { max: 300, windowMs: HOUR }, // per IP; success pages ask every 2s for ~20s
   lulu:                   { max: 60, windowMs: HOUR }, // per account
 }
 

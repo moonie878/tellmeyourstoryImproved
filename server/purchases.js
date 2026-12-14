@@ -54,6 +54,7 @@ function isTestOrder(session, amount) {
  * what they paid for, and must not make Stripe retry a webhook that otherwise
  * succeeded. It logs loudly instead.
  */
+/** Returns true when the row is saved, false when it could not be (the webhook then asks Stripe to retry). */
 async function recordPurchase({ session, event, supabaseAdmin }) {
   try {
     const m = session.metadata || {}
@@ -94,10 +95,15 @@ async function recordPurchase({ session, event, supabaseAdmin }) {
       .from('purchases')
       .upsert(row, { onConflict: 'stripe_session_id' })
 
-    if (error) console.error('[purchases] insert failed:', error.message, session.id)
-    else console.log('[purchases] recorded', row.product, `£${(amount / 100).toFixed(2)}`, session.id)
+    if (error) {
+      console.error('[purchases] insert failed:', error.message, session.id)
+      return false
+    }
+    console.log('[purchases] recorded', row.product, `£${(amount / 100).toFixed(2)}`, session.id)
+    return true
   } catch (err) {
-    console.error('[purchases] record error:', err.message)
+    console.error('[purchases] record error:', err.message, session.id)
+    return false
   }
 }
 

@@ -62,10 +62,11 @@ function adminStatus(status) {
  * webhook, or one that arrives after the address was already sent, changes
  * nothing.
  */
+/** Returns true when the order is saved (or there is nothing to save), false when saving failed. */
 async function recordPaidPrintOrder({ supabaseAdmin, session, paidAt }) {
   try {
     const m = session.metadata || {}
-    if (m.purchaseType !== 'printed_book' || !m.userId || !m.storyId) return
+    if (m.purchaseType !== 'printed_book' || !m.userId || !m.storyId) return true
 
     const { data: story } = await supabaseAdmin
       .from('story_projects').select('title').eq('id', m.storyId).maybeSingle()
@@ -88,10 +89,15 @@ async function recordPaidPrintOrder({ supabaseAdmin, session, paidAt }) {
     const { error } = await supabaseAdmin
       .from('print_orders')
       .upsert(row, { onConflict: 'payment_ref', ignoreDuplicates: true })
-    if (error) console.error('[print] could not record paid order:', error.message, session.id)
-    else console.log('[print] paid order recorded, awaiting address:', session.id)
+    if (error) {
+      console.error('[print] could not record paid order:', error.message, session.id)
+      return false
+    }
+    console.log('[print] paid order recorded, awaiting address:', session.id)
+    return true
   } catch (err) {
-    console.error('[print] record error:', err.message)
+    console.error('[print] record error:', err.message, session.id)
+    return false
   }
 }
 
