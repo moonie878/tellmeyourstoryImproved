@@ -3176,6 +3176,32 @@ app.get('/cron/payment-reconcile', async (req, res) => {
   }
 })
 
+/**
+ * Where to send someone reopening a gift they redeemed themselves: their
+ * story of the type the gift unlocked, else the dashboard to start one.
+ */
+async function giftRevisitPath(gift, userId) {
+  let type = gift.story_type === 'all' ? null : gift.story_type
+  if (type) {
+    // The recipient chose whose story when redeeming; that choice is the
+    // story access row written at the time.
+    const { data: rows } = await supabaseAdmin
+      .from('user_access').select('story_type, created_at')
+      .eq('user_id', userId).eq('access_type', 'story').neq('story_type', 'all')
+    const at = new Date(gift.redeemed_at).getTime()
+    const nearest = (rows || [])
+      .filter((r) => r.story_type)
+      .sort((a, b) => Math.abs(new Date(a.created_at) - at) - Math.abs(new Date(b.created_at) - at))[0]
+    if (nearest) type = nearest.story_type
+  }
+  let query = supabaseAdmin.from('story_projects').select('id').eq('user_id', userId)
+    .order('created_at', { ascending: false }).limit(1)
+  if (type) query = query.eq('story_type', type)
+  const { data: stories } = await query
+  if (stories?.[0]) return `/story/${stories[0].id}`
+  return type ? `/dashboard?type=${encodeURIComponent(type)}` : '/dashboard'
+}
+
 app.get('/gift/:token', async (req, res) => {
   try {
     const { data, error } = await supabaseAdmin
@@ -3185,7 +3211,15 @@ app.get('/gift/:token', async (req, res) => {
       .maybeSingle()
 
     if (error || !data) return res.status(404).json({ error: 'Gift not found' })
-    if (data.redeemed_at) return res.status(400).json({ error: 'Gift already redeemed' })
+    if (data.redeemed_at) {
+      // The person who redeemed it (tapping the gift email again, say) goes
+      // to their story. Anyone else gets the "already redeemed" message.
+      const user = data.redeemed_by ? await security.signedInUser(supabaseAdmin, req) : null
+      if (user && user.id === data.redeemed_by) {
+        return res.json({ valid: false, redeemedByYou: true, next: await giftRevisitPath(data, user.id) })
+      }
+      return res.status(400).json({ error: 'Gift already redeemed' })
+    }
 
     res.json({ valid: true, productKey: data.product_key, recipientName: data.recipient_name, giftMessage: data.gift_message, buyerEmail: data.buyer_email })
   } catch (err) {

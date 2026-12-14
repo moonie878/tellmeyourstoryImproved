@@ -57,6 +57,8 @@ type AnalyticsEvent =
    | 'onboarding_listen_opened'
   | 'onboarding_skipped'
   | 'story_load_failed'
+  | 'payment_confirm_waiting'
+  | 'gift_link_revisited'
    | 'onboarding_listen_offered'
    | 'home_listen_opened'
    | 'listen_cta_clicked'

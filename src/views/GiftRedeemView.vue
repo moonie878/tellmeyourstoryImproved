@@ -112,12 +112,14 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '../lib/supabase'
+import { track } from '../lib/analytics'
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'https://tellmeyourstoryimproved.onrender.com'
 
 const route = useRoute()
+const router = useRouter()
 const token = route.params.token as string
 
 const loading   = ref(true)
@@ -152,8 +154,18 @@ onMounted(async () => {
 
   // Validate gift token
   try {
-    const response = await fetch(`${SERVER_URL}/gift/${token}`)
+    // Signed in? Send the login too: if this is the person who redeemed it
+    // (tapping the gift email again), the server says where their story is.
+    const response = await fetch(`${SERVER_URL}/gift/${token}`, {
+      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+    })
     const data = await response.json()
+
+    if (data?.redeemedByYou && typeof data.next === 'string' && data.next.startsWith('/') && !data.next.startsWith('//')) {
+      track('gift_link_revisited', { to: data.next.startsWith('/story/') ? 'story' : 'dashboard' })
+      await router.replace(data.next)
+      return
+    }
 
     if (!response.ok) {
       error.value = data.error === 'Gift already redeemed'
