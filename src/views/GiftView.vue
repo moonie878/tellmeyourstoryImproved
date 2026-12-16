@@ -417,7 +417,9 @@
             <p v-if="selectedProduct.key === 'keepsake'" data-test="print-uk-note" class="mt-1 text-xs text-stone-500">{{ PRINT_DELIVERY_NOTE }}</p>
           </div>
 
-          <div class="px-6 py-5">
+          <!-- A real form, so Enter goes to payment (once). novalidate: the
+               page's own messages explain what's missing. -->
+          <form class="px-6 py-5" novalidate @submit.prevent="handleGiftCheckout">
             <!-- Inputs are 16px below sm, so iOS doesn't zoom in when one is tapped. -->
             <div class="space-y-4">
               <div>
@@ -542,11 +544,12 @@
 
             <div class="mt-5 flex gap-3">
               <button
+                type="button"
                 @click="selectedKey = null"
                 class="flex-1 rounded-full border border-stone-200 py-3 text-sm text-stone-600 transition hover:bg-stone-50"
               >Cancel</button>
               <button
-                @click="handleGiftCheckout"
+                type="submit"
                 :disabled="loading"
                 class="flex-1 rounded-full bg-[#7C5C3B] py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
               >
@@ -557,7 +560,7 @@
             <p class="mt-3 text-center text-[11px] text-stone-400">
               Secure payment via Stripe · No subscription
             </p>
-          </div>
+          </form>
 
         </div>
       </div>
@@ -893,6 +896,7 @@ function selectProduct(product: GiftProduct) {
 }
 
 async function handleGiftCheckout() {
+  if (loading.value) return   // Enter pressed again while it's working
   if (!form.value.recipientName.trim()) {
     formError.value = 'Please enter who the gift is for'
     return
@@ -914,6 +918,8 @@ async function handleGiftCheckout() {
 
   loading.value = true
   formError.value = ''
+  /** On the way to Stripe: the button stays greyed out until the page changes. */
+  let leaving = false
 
   try {
     const response = await fetch(`${SERVER_URL}/create-gift-checkout`, {
@@ -937,6 +943,7 @@ async function handleGiftCheckout() {
 
     const data = await response.json()
     if (data.url) {
+      leaving = true
       window.location.href = data.url
     } else {
       // The server's checks (UK time, message length) explain themselves.
@@ -947,7 +954,7 @@ async function handleGiftCheckout() {
   } catch {
     formError.value = 'Could not connect. Please try again.'
   } finally {
-    loading.value = false
+    if (!leaving) loading.value = false
   }
 }
 </script>
