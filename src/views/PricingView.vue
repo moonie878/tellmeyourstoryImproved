@@ -557,7 +557,7 @@ function selectProjectForUpgrade(projectId: string) {
 const keepsakeFeatures = [
   'All 100+ guided questions',
   'Every story type unlocked',
-  'Photos in your book',
+  'Photos in every download and in the book',
   'Voice recording on every answer',
   'A printed hardback, posted to you',
   'QR codes that play their voice',
@@ -593,6 +593,7 @@ const bookRows = [
   { label: 'Chapters, drop caps & layouts', free: false, book: true, photos: true, all: true, premium: true },
   { label: 'Design themes', free: false, book: true, photos: true, all: true, premium: true },
   { label: 'Photos included in PDF', free: false, book: false, photos: true, all: false, premium: true },
+  { label: 'Photos in printed books', free: false, book: true, photos: true, all: true, premium: true },
   { label: 'Cover image', free: false, book: false, photos: true, all: false, premium: true },
   { label: 'Premium layouts & styling', free: false, book: false, photos: false, all: false, premium: true },
   { label: 'Portrait & Open Spread formats', free: false, book: false, photos: false, all: false, premium: true },
@@ -618,7 +619,7 @@ const mobilePlans = [
     features: [
       'All 100+ guided questions',
       'Every story type unlocked',
-      'Photos in your book',
+      'Photos in every download and in the book',
       'Voice recording on every answer',
       'A printed hardback, posted to you',
       'QR codes that play their voice',
@@ -736,7 +737,7 @@ const faqs = [
   },
   {
     q: 'What\'s the difference between Keepsake Book and Book + Photos?',
-    a: 'The Keepsake Book (£3.99) exports a beautifully designed PDF with chapters, layouts, and themes — but without your uploaded photos. Book + Photos (£7.99) includes all your photos in the PDF alongside each answer, plus a cover image.',
+    a: 'The Keepsake Book (£3.99) exports a beautifully designed PDF with chapters, layouts, and themes — but without your uploaded photos. Book + Photos (£7.99) includes all your photos in the PDF alongside each answer, plus a cover image. Printed books always include your photos.',
   },
   {
     q: 'Can I upgrade later after starting free?',

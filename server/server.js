@@ -2665,8 +2665,12 @@ app.post('/create-checkout-session', async (req, res) => {
 // Printed book prices (pence, UK delivery included), by page count.
 // Keep in sync with BINDING_CONFIGS in src/lib/printPricing.ts. Only books
 // listed here can be ordered — the browser can no longer set its own price.
+//
+// December 2026: softcover moved to 80# coated paper (less show-through) and
+// hardcover to a matte finish. Same prices. Orders started before the change
+// keep the package ID in their own metadata, so they print as they were sold.
 const PRINT_PRODUCTS = {
-  '0600X0900.FC.STD.PB.060UW444.MXX': {
+  '0600X0900.FC.STD.PB.080CW444.MXX': {
     label: 'Softcover',
     includesPhotoBook: false,
     brackets: [
@@ -2675,7 +2679,7 @@ const PRINT_PRODUCTS = {
       { maxPages: 280, amount: 4399 },
     ],
   },
-  '0600X0900.FC.PRE.CW.080CW444.GXX': {
+  '0600X0900.FC.PRE.CW.080CW444.MXX': {
     label: 'Hardcover',
     includesPhotoBook: false,
     // Keep in sync with BINDING_CONFIGS in src/lib/printPricing.ts.
@@ -2689,6 +2693,23 @@ const PRINT_PRODUCTS = {
   // for them has been checked against Lulu — see printPricing.ts.
 }
 const PHOTO_BOOK_POD_ID = '0600X0900.FC.PRE.PB.080CW444.MXX'
+
+/**
+ * What the customer chose for the book's text in the print modal, carried in
+ * the order's metadata so the files built after payment match what they saw:
+ * the cover/title-page subtitle (or none) and whether to include quote pages.
+ * Stripe drops empty metadata values, so "no subtitle" is its own flag.
+ */
+function printBookChoices(body) {
+  const choices = { quotePages: body?.quotePages === true ? 'true' : 'false' }
+  if (body?.noSubtitle === true) {
+    choices.coverNoSubtitle = 'true'
+  } else if (typeof body?.coverSubtitle === 'string') {
+    const subtitle = body.coverSubtitle.replace(/\s+/g, ' ').trim().slice(0, 120)
+    if (subtitle) choices.coverSubtitle = subtitle
+  }
+  return choices
+}
 
 app.post('/create-print-checkout', async (req, res) => {
   try {
@@ -2741,6 +2762,7 @@ app.post('/create-print-checkout', async (req, res) => {
         pageCount:    String(pages),
         maxPages:     String(bracket.maxPages),
         includesPhotoBook: String(includesPhotoBook),
+        ...printBookChoices(req.body),
       },
     })
 
@@ -2840,6 +2862,7 @@ app.post('/redeem-print-credit', async (req, res) => {
       maxPages: String(bracket.maxPages),
       includesPhotoBook: String(!!product.includesPhotoBook),
       creditId: credit.id,
+      ...printBookChoices(req.body),
     }
 
     // One session per credit. Starting again (another story, another cover)
@@ -3589,7 +3612,7 @@ app.post('/lulu-cover-dimensions', async (req, res) => {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        pod_package_id:      req.body.pod_package_id || '0600X0900.FC.STD.PB.060UW444.MXX',
+        pod_package_id:      req.body.pod_package_id || '0600X0900.FC.STD.PB.080CW444.MXX',
         interior_page_count: req.body.interior_page_count || 28,
         unit:                'mm',
       }),

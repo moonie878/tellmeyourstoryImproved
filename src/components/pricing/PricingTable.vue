@@ -189,6 +189,7 @@ const bookRows = [
   { label: 'Chapters, drop caps & layouts', free: false, book: true, photos: true, all: true, premium: true },
   { label: 'Design themes', free: false, book: true, photos: true, all: true, premium: true },
   { label: 'Photos included in PDF', free: false, book: false, photos: true, all: false, premium: true },
+  { label: 'Photos in printed books', free: false, book: true, photos: true, all: true, premium: true },
   { label: 'Cover image', free: false, book: false, photos: true, all: false, premium: true },
   { label: 'Premium layouts & styling', free: false, book: false, photos: false, all: false, premium: true },
   { label: 'Portrait & Open Spread formats', free: false, book: false, photos: false, all: false, premium: true },

@@ -209,7 +209,7 @@ async function handleOrder() {
   'MAIL',
   copies.value,
   props.printCost,
-  props.podId || '0600X0900.FC.STD.PB.060UW444.MXX',
+  props.podId || '0600X0900.FC.STD.PB.080CW444.MXX',
   props.photoBookBlob ?? null,
   props.photoBookCoverBlob ?? null  // ← add
 )

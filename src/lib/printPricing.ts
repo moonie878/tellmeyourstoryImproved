@@ -8,10 +8,9 @@
 // each priced to guarantee a minimum profit even at the most expensive
 // page count within that bracket.
 //
-// To update prices: just edit the `price` values below. To adjust margin
-// safety, see MIN_PROFIT_TARGET and the cost-per-page constants, which were
-// derived from real Lulu /print-job-cost-calculations responses (see
-// PRICING_NOTES at the bottom for the source data points).
+// To update prices: just edit the `price` values below, and the matching
+// amounts in PRINT_PRODUCTS in server/server.js. PRICING_NOTES at the bottom
+// has Lulu's real costs (Dec 2026) and the margin at every bracket.
 
 // Marketing-facing "from" price — use this everywhere a single headline
 // print price is shown (homepage, pricing page, SEO landing pages, CTAs).
@@ -37,8 +36,8 @@ export interface BindingConfig {
   brackets: PriceBracket[]
 }
 
-// Shipping is currently flat-rate UK shipping, included in every bracket
-// price below. If shipping cost or pricing model changes, update here.
+// UK delivery is included in every bracket price below. Lulu charges £4.04
+// (MAIL) plus a £0.65 fulfilment fee per order; see PRICING_NOTES.
 export const UK_SHIPPING_COST = 4.99
 
 // Print orders go to Lulu with country_code 'GB' (PrintOrderModal.vue), and the
@@ -52,7 +51,9 @@ export const BINDING_CONFIGS: BindingConfig[] = [
     id: 'softcover',
     label: 'Softcover',
     desc: 'Perfect bound · standard quality',
-    podId: '0600X0900.FC.STD.PB.060UW444.MXX',
+    // 80# (~118gsm) coated white since December 2026: less show-through than
+    // the 60# uncoated it replaced, for £0.46–£1.60 more per book. Same price.
+    podId: '0600X0900.FC.STD.PB.080CW444.MXX',
     includesPhotoBook: false,
     brackets: [
       { maxPages: 80,  price: 21.99 },
@@ -69,13 +70,12 @@ export const BINDING_CONFIGS: BindingConfig[] = [
     // the back. Do not re-enable a binding without checking a generated cover
     // through scripts/check-cover.mjs and Lulu's previewer first.
     //
-    // Margin at each bracket's WORST page count (cost interpolated from
-    // PRICING_NOTES, less £4.99 shipping and Stripe's ~1.5% + 20p):
-    //    80pp → £7.11    180pp → £8.58    280pp → £7.09
+    // Matte since December 2026 (gloss before). Same Lulu price either way.
+    // Margin at each bracket's worst page count is in PRICING_NOTES.
     id: 'hardcover',
     label: 'Hardcover',
     desc: 'Case wrap · premium colour interior',
-    podId: '0600X0900.FC.PRE.CW.080CW444.GXX',
+    podId: '0600X0900.FC.PRE.CW.080CW444.MXX',
     includesPhotoBook: false,
     brackets: [
       { maxPages: 80,  price: 29.99 },
@@ -145,36 +145,38 @@ export function getBindingConfig(bindingId: BindingId): BindingConfig {
 }
 
 /*
-PRICING_NOTES — real Lulu cost data points used to build these brackets
-(captured June 2026, via /lulu-shipping-cost backend proxy):
+PRICING_NOTES — Lulu's real costs, from its print-job cost calculation (sandbox,
+15 Dec 2026, delivery to a Southampton address, MAIL). They match Lulu's
+published spec sheet. Every figure includes Lulu's UK delivery (£4.04) and
+fulfilment fee (£0.65). Margin = price − Lulu cost − Stripe (1.5% + 20p),
+at each bracket's worst (highest) page count.
 
-  Softcover (0600X0900.FC.STD.PB.060UW444.MXX):
-    40 pages  → £6.10
-    142 pages → £17.66
-    250 pages → £29.91
+  Softcover, 80# coated (0600X0900.FC.STD.PB.080CW444.MXX) — live
+    80 pages  → £9.79    at £21.99 → £11.67
+    180 pages → £14.21   at £34.99 → £20.06
+    280 pages → £18.63   at £43.99 → £24.50
 
-  Hardcover case wrap (0600X0900.FC.PRE.CW.080CW444.GXX):
-    40 pages  → £12.70
-    142 pages → £24.26
-    250 pages → £36.51
+  Softcover, 60# uncoated (0600X0900.FC.STD.PB.060UW444.MXX) — until Dec 2026
+    80 / 180 / 280 pages → £9.33 / £13.18 / £17.03
 
-  Dust jacket (0600X0900.FC.PRE.LW.080CW444.GNG):
-    40 pages  → £16.54
-    142 pages → £28.10
-    250 pages → £40.35
+  Hardcover, premium colour, matte (0600X0900.FC.PRE.CW.080CW444.MXX) — live
+  (gloss, …GXX, costs exactly the same)
+    80 pages  → £21.92   at £29.99 → £7.42
+    180 pages → £33.26   at £42.99 → £8.89
+    280 pages → £44.60   at £52.99 → £7.40
 
-Each bracket's price was set so that even at the bracket's MAXIMUM page
-count, after subtracting Lulu's print cost, £4.99 UK shipping, and an
-estimated Stripe fee (~1.5% + 20p), at least £5 profit remains.
+  Hardcover, standard colour, matte (0600X0900.FC.STD.CW.080CW444.MXX) — being
+  proofed against premium colour
+    80 / 180 / 280 pages → £16.39 / £20.81 / £25.23
 
-KNOWN EXCEPTION (checked September 2026): softcover's top bracket returns
-about £4.83 at a full 280 pages, just under the £5 target. Every other
-bracket on both live bindings clears it — softcover £5.83 / £7.30, hardcover
-£7.11 / £8.58 / £7.09. Books that long are rare, so this is recorded rather
-than repriced; lift the 280-page softcover price to £44.99 if they become
-common.
+  Linen + dust jacket, premium colour (0600X0900.FC.PRE.LW.080CW444.GNG) — disabled
+    80 / 180 / 280 pages → £25.76 / £37.10 / £48.44
 
-If Lulu's pricing changes, or you start seeing many orders near 280+
-pages, re-run the cost checks and update both PRICING_NOTES and the
-brackets above.
+  The £79 Keepsake's included hardback costs up to £44.60 (280 pages).
+
+The figures that used to be here (June 2026) were premium-colour prices and
+overstated the softcover's cost by about half.
+
+If Lulu's pricing changes, re-run the cost checks (POST
+/print-job-cost-calculations/ in the sandbox) and update these notes.
 */

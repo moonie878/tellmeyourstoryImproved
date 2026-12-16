@@ -53,7 +53,7 @@ export function useStoryAccess(
 
   const recommendedUpgradeText = computed(() => {
     return recommendedUpgrade.value === 'tier2'
-      ? 'Upgrade to include photos in your finished keepsake.'
+      ? 'Upgrade to include photos in your PDF download.'
       : recommendedUpgrade.value === 'tier4'
         ? 'Upgrade to unlock the full premium keepsake experience, with design options, images, and all story types.'
         : ''

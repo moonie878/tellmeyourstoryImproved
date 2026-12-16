@@ -25,7 +25,7 @@ const BACKEND_URL     = import.meta.env.VITE_API_BASE_URL as string
 
 /** An error the server wrote for the customer to read. */
 class PrintOrderError extends Error {}
-const POD_PACKAGE_ID  = '0600X0900.FC.STD.PB.060UW444.MXX'
+const POD_PACKAGE_ID  = '0600X0900.FC.STD.PB.080CW444.MXX'
 
 async function uploadBlob(blob: Blob, path: string): Promise<string> {
   const { error } = await supabase.storage

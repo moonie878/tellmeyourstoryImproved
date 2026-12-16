@@ -27,6 +27,7 @@
             class="w-full truncate bg-transparent text-sm font-semibold text-stone-900 focus:outline-none sm:text-base"
             placeholder="Story title"
           />
+          <ApostropheHint v-if="project" :title="project.title" @accept="acceptTitleSuggestion" />
         </div>
 
         <!-- Row 2: Plan label + action buttons -->
@@ -426,6 +427,7 @@ import type { PdfSettings, StoryProject, StorySection, StoryChapterGroup } from 
 import { getDefaultPdfSettings } from '../utils/pdfDesign'
 import { useStoryExport } from '../composables/useStoryExport'
 import StoryQuestionCard from '../components/story/StoryQuestionCard.vue'
+import ApostropheHint from '../components/story/ApostropheHint.vue'
 import StoryMapSidebar from '../components/story/StoryMapSidebar.vue'
 import { useStoryAccess } from '../composables/useStoryAccess'
 import { isImageExportVariant, isPaidExportVariant } from '../lib/accessVariants'
@@ -997,6 +999,13 @@ function handleInviteLater() {
 async function saveProjectTitle() {
   if (!project.value) return
   await supabase.from('story_projects').update({ title: project.value.title }).eq('id', projectId)
+}
+
+/** "Use it" on the apostrophe hint under the title. */
+async function acceptTitleSuggestion(title: string) {
+  if (!project.value) return
+  project.value.title = title
+  await saveProjectTitle()
 }
 
 async function handleOnboardingAnswer(payload: { sectionId: string; answer: string }) {

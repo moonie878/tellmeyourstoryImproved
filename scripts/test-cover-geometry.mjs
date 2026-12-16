@@ -23,6 +23,8 @@
  *     header label, which is centred on the dark band (ends 6mm before the
  *     spine fold); no rules on the spine folds
  *   - every text line, image and rule is inside Lulu's safety line
+ *   - the front carries no brand line, and at most one ornament
+ *   - spine text only above 80 pages, 3.175mm clear of each fold (Lulu)
  *
  * Writes the PDFs to scripts/output/, plus cover-check.png: the 66-page
  * hardcover with Lulu's template guides drawn on top (Windows only — it uses
@@ -51,10 +53,19 @@ const EPS = 0.01    // mm — "inside the line" tolerance for rounding
 //   the wrap edge, i.e. from the board edge.
 const LULU = {
   hardcover: { wrap: 15.875, boardW: 158.75, boardH: 241.3, safety: 15.875, verified: true },
-  // Softcover: NOT from a Lulu template. 0.125in bleed on a 6x9in page is
-  // Lulu's published standard; the 8mm safety margin is our own choice.
-  softcover: { wrap: 3.175, boardW: 152.4, boardH: 228.6, safety: 8, verified: false },
+  // Softcover: NOT from a Lulu template. The 0.125in bleed is confirmed by
+  // Lulu's /cover-dimensions (Dec 2026); the 0.5in safety margin is the Book
+  // Creation Guide's paperback figure.
+  softcover: { wrap: 3.175, boardW: 152.4, boardH: 228.6, safety: 12.7, verified: false },
 }
+
+// Lulu: "If your book is 80 pages or fewer, do not include spine text", and
+// 0.125in between spine text and each fold. Typed in, not imported.
+const SPINE_MIN_PAGES = 81
+const SPINE_CLEAR = 3.175
+const PT_MM = 25.4 / 72
+/** Whether a spine this wide can carry text at 6pt or more inside the clearance. */
+const spineLettered = (c) => c.pages >= SPINE_MIN_PAGES && (c.spine - 2 * SPINE_CLEAR) / ((1.007 + 0.298) * PT_MM) >= 6
 
 const TITLE = "Dorothy's Story"
 const SUBTITLE = 'A life in her own words'
@@ -95,6 +106,24 @@ const CASES = [
     name: 'hardcover-300p',
     note: 'thicker book — spine 23.81mm (0.9375in) is ASSUMED, not from Lulu; replace with Lulu\'s figure',
     binding: 'hardcover', pages: 300, sheetW: 2 * 15.875 + 2 * 158.75 + 23.81, sheetH: 273.05, spine: 23.81,
+    title: TITLE, subtitle: SUBTITLE, image: true,
+  },
+  {
+    name: 'hardcover-180p',
+    note: "sheet and spine as Lulu's sandbox returned them for 180 pages (Dec 2026)",
+    binding: 'hardcover', pages: 180, sheetW: 366.73, sheetH: 273.05, spine: 17.48,
+    title: TITLE, subtitle: SUBTITLE, image: true,
+  },
+  {
+    name: 'hardcover-180p-no-subtitle',
+    note: 'same sheet, "No subtitle" chosen',
+    binding: 'hardcover', pages: 180, sheetW: 366.73, sheetH: 273.05, spine: 17.48,
+    title: TITLE, subtitle: null, image: false,
+  },
+  {
+    name: 'softcover-180p',
+    note: "sheet and spine as Lulu's sandbox returned them for 180 pages (Dec 2026)",
+    binding: 'softcover', pages: 180, sheetW: 322.97, sheetH: 234.95, spine: 11.82,
     title: TITLE, subtitle: SUBTITLE, image: true,
   },
   {
@@ -407,16 +436,23 @@ function checkCase(c, pdf) {
   const front = on('front'); const back = on('back'); const spine = on('spine')
 
   // ── Centring ──────────────────────────────────────────────────────────────
+  // The front is one centred block: no footer, no brand line.
   const frontTexts = front.filter((it) => it.kind === 'text')
-  const footer = frontTexts.reduce((a, b) => (b.box.y1 > a.box.y1 ? b : a))
-  const footerZoneTop = footer.box.y0 - 8
-  const frontBlock = front.filter((it) => it.box.y0 < footerZoneTop)
-  const fb = union(frontBlock.map((it) => it.box))
+  const brand = frontTexts.filter((it) => /tellmeyourstory|tell me your story/i.test(it.text))
+  if (brand.length) fails.push(`brand text on the front: "${brand[0].text}"`)
+  // One ornament = two rules + three circles.
+  const frontStrokes = front.filter((it) => it.kind === 'stroke').length
+  say(`    ${frontStrokes <= 5 ? 'ok  ' : 'FAIL'} front: one ornament, no frame     ${frontStrokes} strokes (max 5)`)
+  if (frontStrokes > 5) fails.push(`front has ${frontStrokes} strokes — more than one ornament, or a photo frame`)
+  const fb = union(front.map((it) => it.box))
   near('front content centre (across)', cx(fb), cx(g.front))
   near('front content centre (down)', cy(fb), g.cy)
   near('back content centre (across)', cx(union(back.filter((it) => !bandLabels.includes(it)).map((it) => it.box))), cx(g.back))
   const spineTexts = spine.filter((it) => it.kind === 'text')
-  if (c.spine >= 6) {
+  if (!spineLettered(c)) {
+    say(`    ${spineTexts.length ? 'FAIL' : 'ok  '} no spine text                     ${c.pages}pp, spine ${f2(c.spine)}mm`)
+    if (spineTexts.length) fails.push(`spine text on a ${c.pages}-page book with a ${f2(c.spine)}mm spine`)
+  } else {
     if (!spineTexts.length) fails.push('spine is wide enough to letter but has no text')
     else {
       const sb = union(spineTexts.map((it) => it.box))
@@ -441,7 +477,7 @@ function checkCase(c, pdf) {
   for (const it of marks) {
     const p = panelOf(it)
     const zone = p === 'spine'
-      ? { x0: g.spineLeft, x1: g.spineRight, y0: g.safeTop, y1: g.safeBot }
+      ? { x0: g.spineLeft + SPINE_CLEAR, x1: g.spineRight - SPINE_CLEAR, y0: g.safeTop, y1: g.safeBot }
       : { x0: g[p].x0 + g.L.safety, x1: g[p].x1 - g.L.safety, y0: g.safeTop, y1: g.safeBot }
     const over = Math.max(zone.x0 - it.box.x0, it.box.x1 - zone.x1, zone.y0 - it.box.y0, it.box.y1 - zone.y1)
     if (over > EPS) {

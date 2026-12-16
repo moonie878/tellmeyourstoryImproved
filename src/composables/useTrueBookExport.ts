@@ -17,14 +17,26 @@ const PW = 152.4   // 158.4mm
 const PH = 228.6   // 234.6mm
 
 // ─── Margins (offset inward from bleed edge) ──────────────────────────
-const RECTO_INNER  =  22
+// The inside (gutter) margin is set per book by gutterFor(): thick books
+// curve into the spine, so Lulu recommends a wider one as pages go up.
+// Builds run one at a time (see buildQueue) so this can't change mid-book.
+let INNER_MARGIN = 22
 const RECTO_OUTER  =  16
 const RECTO_TOP    =  20
 const RECTO_BOTTOM =  18
 
-const VERSO_INNER  =  22
 const VERSO_OUTER  =  16
 const VERSO_TOP    =  20
+
+/**
+ * Lulu's recommended inside margin by page count (Book Creation Guide):
+ * under 60 → 0.5in, 61–150 → 0.625in, 151–400 → 1in, 401–600 → 1.125in,
+ * over 600 → 1.25in. Never below our own 22mm, which already clears the first two.
+ */
+export function gutterFor(pages: number): number {
+  const lulu = pages <= 60 ? 12.7 : pages <= 150 ? 15.875 : pages <= 400 ? 25.4 : pages <= 600 ? 28.575 : 31.75
+  return Math.max(22, lulu)
+}
 const VERSO_BOTTOM =  18
 
 // ─── Typography ───────────────────────────────────────────────────────
@@ -36,12 +48,14 @@ const QUESTION_SIZE    = 10.5
 const ANSWER_SIZE      = 10
 const RUNNING_SIZE     = 7.5
 const PAGE_NUM_SIZE    = 8
+const QR_CAPTION_SIZE  = 8    // Lulu: nothing under 8pt
 const LINE_HEIGHT      = 5.8
 const QUESTION_GAP     = 7
 const SECTION_GAP      = 10
 
 // ─── Colours ──────────────────────────────────────────────────────────
-const C_PAGE_BG   = [248, 244, 239] as const
+// Pages are plain paper. They used to be filled with a ~3% cream tint, which
+// Lulu warns prints unevenly and which ran to the edge of a PDF with no bleed.
 const C_PRIMARY   = [38, 34, 32]    as const
 const C_SECONDARY = [148, 116, 74]  as const
 const C_MUTED     = [140, 132, 126] as const
@@ -56,15 +70,11 @@ const IMG_QUALITY = 0.85
 function isRecto(pageNum: number) { return pageNum % 2 !== 0 }
 
 function contentX(pageNum: number) {
-  return isRecto(pageNum) ? RECTO_INNER : VERSO_OUTER
+  return isRecto(pageNum) ? INNER_MARGIN : VERSO_OUTER
 }
 
 function contentWidth(pageNum: number) {
-  return PW - (isRecto(pageNum) ? RECTO_INNER + RECTO_OUTER : VERSO_OUTER + VERSO_INNER)
-}
-
-function setFill(doc: jsPDF, c: readonly number[]) {
-  doc.setFillColor(c[0], c[1], c[2])
+  return PW - (isRecto(pageNum) ? INNER_MARGIN + RECTO_OUTER : VERSO_OUTER + INNER_MARGIN)
 }
 
 function setTxt(doc: jsPDF, c: readonly number[]) {
@@ -89,10 +99,6 @@ function ornament(doc: jsPDF, cx: number, y: number) {
   doc.circle(cx + 4, y, 0.4, 'S')
 }
 
-function pageBg(doc: jsPDF) {
-  setFill(doc, C_PAGE_BG)
-  doc.rect(0, 0, PW, PH, 'F')
-}
 
 
 
@@ -163,7 +169,6 @@ function renderProfilePage(
   pageNum: { n: number },
   skipHeader: Set<number>
 ) {
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -301,7 +306,7 @@ function drawRunningHeader(
   if (isRecto(pageNum)) {
     const x = PW - RECTO_OUTER
     doc.text(chapterName, x, RECTO_TOP - 4, { align: 'right' })
-    line(doc, RECTO_INNER, RECTO_TOP - 2, PW - RECTO_OUTER, RECTO_TOP - 2)
+    line(doc, INNER_MARGIN, RECTO_TOP - 2, PW - RECTO_OUTER, RECTO_TOP - 2)
 
     doc.setFont('EBGaramond', 'normal')
     doc.setFontSize(PAGE_NUM_SIZE)
@@ -309,7 +314,7 @@ function drawRunningHeader(
   } else {
     const x = VERSO_OUTER
     doc.text(bookTitle, x, VERSO_TOP - 4, { align: 'left' })
-    line(doc, VERSO_OUTER, VERSO_TOP - 2, PW - VERSO_INNER, VERSO_TOP - 2)
+    line(doc, VERSO_OUTER, VERSO_TOP - 2, PW - INNER_MARGIN, VERSO_TOP - 2)
 
     doc.setFont('EBGaramond', 'normal')
     doc.setFontSize(PAGE_NUM_SIZE)
@@ -322,7 +327,6 @@ function ensureRecto(doc: jsPDF, currentPage: { n: number }, skipHeader: Set<num
   if (isRecto(currentPage.n)) return
   doc.addPage()
   currentPage.n++
-  pageBg(doc)
   skipHeader.add(currentPage.n)
 }
 
@@ -335,7 +339,6 @@ async function renderHalfTitle(
   coverImageUrl: string,
   loadImageAsBase64: (url: string) => Promise<string>
 ) {
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -359,9 +362,6 @@ async function renderHalfTitle(
 
       const imgData = await compressImage(rawImgData, iw, ih)
 
-      setDraw(doc, C_DIVIDER)
-      doc.setLineWidth(0.3)
-      doc.roundedRect(ix - 1.5, iy - 1.5, iw + 3, ih + 3, 2, 2)
       doc.addImage(imgData, 'JPEG', ix, iy, iw, ih)
 
       ornament(doc, cx, iy + ih + 12)
@@ -394,7 +394,6 @@ function renderHalfTitleText(doc: jsPDF, title: string, cx: number) {
 function renderBlankVerso(doc: jsPDF, pageNum: { n: number }, skipHeader: Set<number>) {
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 }
 
@@ -410,7 +409,6 @@ async function renderTitlePage(
 ) {
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -435,9 +433,6 @@ async function renderTitlePage(
 
       const imgData = await compressImage(rawImgData, iw, ih)
 
-      setDraw(doc, C_DIVIDER)
-      doc.setLineWidth(0.3)
-      doc.roundedRect(ix - 1.5, iy - 1.5, iw + 3, ih + 3, 2, 2)
       doc.addImage(imgData, 'JPEG', ix, iy, iw, ih)
 
       ornament(doc, cx, iy + ih + 12)
@@ -449,10 +444,12 @@ async function renderTitlePage(
 
       ornament(doc, cx, iy + ih + 36)
 
-      doc.setFont('EBGaramond', 'italic')
-      doc.setFontSize(SUBTITLE_SIZE)
-      setTxt(doc, C_SECONDARY)
-      doc.text(subtitle, cx, iy + ih + 48, { align: 'center', maxWidth: 110 })
+      if (subtitle) {
+        doc.setFont('EBGaramond', 'italic')
+        doc.setFontSize(SUBTITLE_SIZE)
+        setTxt(doc, C_SECONDARY)
+        doc.text(subtitle, cx, iy + ih + 48, { align: 'center', maxWidth: 110 })
+      }
 
     } catch {
       renderTitlePageNoImage(doc, title, subtitle, cx)
@@ -477,17 +474,18 @@ function renderTitlePageNoImage(doc: jsPDF, title: string, subtitle: string, cx:
 
   ornament(doc, cx, PH / 2 + 2)
 
-  doc.setFont('EBGaramond', 'italic')
-  doc.setFontSize(SUBTITLE_SIZE)
-  setTxt(doc, C_SECONDARY)
-  doc.text(subtitle, cx, PH / 2 + 16, { align: 'center', maxWidth: 110 })
+  if (subtitle) {
+    doc.setFont('EBGaramond', 'italic')
+    doc.setFontSize(SUBTITLE_SIZE)
+    setTxt(doc, C_SECONDARY)
+    doc.text(subtitle, cx, PH / 2 + 16, { align: 'center', maxWidth: 110 })
+  }
 }
 
 // ─── Front matter: copyright / dedication ─────────────────────────
 function renderCopyrightPage(doc: jsPDF, title: string, pageNum: { n: number }, skipHeader: Set<number>) {
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -517,8 +515,8 @@ function renderTableOfContents(
   _pageNum: { n: number },
   _skipHeader: Set<number>
 ) {
-  const x = RECTO_INNER
-  const w = PW - RECTO_INNER - RECTO_OUTER
+  const x = INNER_MARGIN
+  const w = PW - INNER_MARGIN - RECTO_OUTER
   const cx = x + w / 2
 
   doc.setFont('EBGaramond', 'normal')
@@ -569,7 +567,6 @@ function renderChapterPage(
   pageNum: { n: number },
   skipHeader: Set<number>
 ) {
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -607,15 +604,39 @@ function renderChapterPage(
 }
 
 // ─── Quote page ───────────────────────────────────────────────────
+/**
+ * The pull quote for an answer: whole sentences from the start, up to `max`
+ * characters. Never cut mid-sentence; null if not even the first sentence
+ * fits, or what fits is too short to stand on its own page.
+ */
+export function pullQuote(answer: string, max = 220): string | null {
+  const text = answer.replace(/\s+/g, ' ').trim()
+  const sentences = text.match(/[^.!?]+[.!?]+["'’”)\]]*\s*/g) || [text]
+  let out = ''
+  for (const sentence of sentences) {
+    if ((out + sentence).trim().length > max) break
+    out += sentence
+  }
+  out = out.trim()
+  return out.length >= 40 ? out : null
+}
+
+/**
+ * A page holding one pull quote. Uses the current page if nothing has been
+ * drawn on it yet; otherwise starts one. Always leaves a fresh page ready for
+ * the answer that follows, so there is never a blank page after it.
+ */
 function renderQuotePage(
   doc: jsPDF,
   quote: string,
   pageNum: { n: number },
-  skipHeader: Set<number>
+  skipHeader: Set<number>,
+  currentPageEmpty: boolean
 ) {
-  doc.addPage()
-  pageNum.n++
-  pageBg(doc)
+  if (!currentPageEmpty) {
+    doc.addPage()
+    pageNum.n++
+  }
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -628,13 +649,10 @@ function renderQuotePage(
 
   ornament(doc, cx, PH * 0.40)
 
-  const shortened = quote.length > 200
-    ? quote.slice(0, 200).replace(/\s+\S*$/, '') + '…'
-    : quote
   doc.setFont('EBGaramond', 'italic')
   doc.setFontSize(11)
   setTxt(doc, C_SECONDARY)
-  const qLines = splitText(doc, `"${shortened}"`, maxW)
+  const qLines = splitText(doc, `"${quote}"`, maxW)
   const qStartY = PH * 0.50 - (qLines.length * 6.2) / 2
   qLines.forEach((ln, i) => {
     doc.text(ln, cx, qStartY + i * 6.2, { align: 'center' })
@@ -649,7 +667,6 @@ function renderQuotePage(
 
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
 }
 
 // ─── Closing page ─────────────────────────────────────────────────
@@ -675,7 +692,6 @@ async function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader:
   while (pageNum.n + 1 < LULU_MIN_PAGES) {
     doc.addPage()
     pageNum.n++
-    pageBg(doc)
     skipHeader.add(pageNum.n)
   }
   // Keeps the closing page on an even page even if LULU_MIN_PAGES were odd.
@@ -683,7 +699,6 @@ async function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader:
 
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   const cx = PW / 2
@@ -712,16 +727,46 @@ async function renderClosingPage(doc: jsPDF, pageNum: { n: number }, skipHeader:
 
     const qrBottom = qrTop + CLOSING_QR_SIZE
     doc.setFont('EBGaramond', 'italic')
-    doc.setFontSize(7)
+    doc.setFontSize(QR_CAPTION_SIZE)
     setTxt(doc, C_MUTED)
     doc.text('Someone else in your family with stories to tell?', cx, qrBottom + 4.5, { align: 'center' })
-    doc.text('Scan to start their book.', cx, qrBottom + 8, { align: 'center' })
+    doc.text('Scan to start their book.', cx, qrBottom + 8.3, { align: 'center' })
   } catch (err) {
     console.error('Closing page QR render error:', err)
   }
 }
 
 // ─── Section (question + answer + optional photo) renderer ────────
+const QR_SIZE = 18          // mm — scans reliably; the listen URL is a 33-module code
+const QR_GAP  = 5           // mm between the answer text and the code
+const QR_CAPTION_LEAD = 3.4 // mm between the caption's two lines
+/** Code plus its two-line caption, measured from the code's top. */
+const QR_BLOCK_H = QR_SIZE + 3.6 + QR_CAPTION_LEAD + 1.5
+
+/**
+ * Wraps text to a width that can change line by line — narrower beside the
+ * QR code, full width below it. Keeps the writer's own line breaks.
+ */
+function wrapLines(doc: jsPDF, text: string, widthFor: (lineIndex: number) => number): string[] {
+  const out: string[] = []
+  for (const para of text.split(/\r?\n/)) {
+    const words = para.split(/\s+/).filter(Boolean)
+    if (!words.length) { out.push(''); continue }
+    let line = ''
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word
+      if (line && doc.getTextWidth(next) > widthFor(out.length)) {
+        out.push(line)
+        line = word
+      } else {
+        line = next
+      }
+    }
+    out.push(line)
+  }
+  return out
+}
+
 async function renderSection(
   doc: jsPDF,
   section: StorySection,
@@ -733,197 +778,148 @@ async function renderSection(
   qrUrl?: string
 ): Promise<void> {
   const maxY = PH - RECTO_BOTTOM - 10
+  const top = () => (isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4)
+  const newPage = () => {
+    doc.addPage()
+    pageNum.n++
+    y.val = top()
+  }
+  // Both sides have the same text width (inside and outside margins swap).
+  const W = contentWidth(pageNum.n)
 
+  // ── Photo: square corners, no frame, at most 70mm tall ────────────
   let imgData: string | null = null
   let imgW = 0
   let imgH = 0
+  if (imageUrl) {
+    try {
+      const rawImgData = await loadImageAsBase64(imageUrl)
+      const img = new Image()
+      img.src = rawImgData
+      await new Promise((resolve, reject) => {
+        img.onload = resolve
+        img.onerror = reject
+      })
 
- if (imageUrl) {
-  try {
-    const rawImgData = await loadImageAsBase64(imageUrl)
-    const img = new Image()
-    img.src = rawImgData
-    await new Promise((resolve, reject) => {
-      img.onload = resolve
-      img.onerror = reject
-    })
+      // img.width/height are in px — convert to mm at 96dpi (1px = 0.2646mm)
+      const PX_TO_MM = 0.2646
+      const naturalW = img.width * PX_TO_MM
+      const naturalH = img.height * PX_TO_MM
+      const ratio = Math.min(W / naturalW, 70 / naturalH, 1)
+      imgW = naturalW * ratio
+      imgH = naturalH * ratio
 
-    // img.width/height are in px — convert to mm at 96dpi (1px = 0.2646mm)
-    const PX_TO_MM = 0.2646
-    const naturalW = img.width * PX_TO_MM
-    const naturalH = img.height * PX_TO_MM
-
-    const maxIW = contentWidth(pageNum.n)
-    const maxIH = 70
-    const ratio = Math.min(maxIW / naturalW, maxIH / naturalH, 1)
-    imgW = naturalW * ratio
-    imgH = naturalH * ratio
-
-    imgData = await compressImage(rawImgData, imgW, imgH)
-  } catch {
-    imgData = null
+      imgData = await compressImage(rawImgData, imgW, imgH)
+    } catch {
+      imgData = null
+    }
   }
-}
 
-  // Always use full content width — image goes below, not beside
-  const currentX = contentX(pageNum.n)
-  const currentW = contentWidth(pageNum.n)
+  let qrDataUrl: string | null = null
+  if (qrUrl) {
+    try {
+      qrDataUrl = await generateQRDataUrl(qrUrl)
+    } catch (err) {
+      console.error('QR render error:', err)
+    }
+  }
 
+  // ── Measure ───────────────────────────────────────────────────────
   doc.setFont('EBGaramond', 'bolditalic')
   doc.setFontSize(QUESTION_SIZE)
-  setTxt(doc, C_SECONDARY)
-  const qLinesFinal = splitText(doc, section.question, currentW)
-  const qH = textHeight(qLinesFinal)
-
-  doc.setFont('EBGaramond', 'normal')
-  doc.setFontSize(ANSWER_SIZE)
-  setTxt(doc, C_PRIMARY)
+  const qLines = splitText(doc, section.question, W)
+  const qH = textHeight(qLines)
 
   const answerText = (section.answer || '').trim()
-  let aLines: string[] = []
+  const dropCap = isFirstInChapter && answerText ? answerText.charAt(0) : ''
+  const body = dropCap ? answerText.slice(1) : answerText
 
-  if (isFirstInChapter && answerText) {
-    const rest = answerText.slice(1)
-    aLines = splitText(doc, rest, currentW - 6)
-  } else {
-    aLines = splitText(doc, answerText, currentW)
+  let dcW = 0
+  if (dropCap) {
+    doc.setFont('EBGaramond', 'bold')
+    doc.setFontSize(20)
+    dcW = doc.getTextWidth(dropCap) + 1.5
   }
 
-  const aH = textHeight(aLines)
-  const imgBlockH = imgData ? imgH + 6 : 0 // 6 = gap above image
+  // Lines that sit beside the QR code are narrower; the rest run full width.
+  const besideQr = qrDataUrl ? Math.ceil(QR_BLOCK_H / LINE_HEIGHT) : 0
+  doc.setFont('EBGaramond', 'normal')
+  doc.setFontSize(ANSWER_SIZE)
+  const aLines = body
+    ? wrapLines(doc, body, (i) => W - dcW - (i < besideQr ? QR_SIZE + QR_GAP : 0))
+    : []
 
-  // Check if everything (question + answer + image) fits; if not, new page
-  if (y.val + qH + QUESTION_GAP + aH + imgBlockH > maxY) {
-    doc.addPage()
-    pageNum.n++
-    pageBg(doc)
-    y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
+  const answerH = Math.max(textHeight(aLines), qrDataUrl ? QR_BLOCK_H : 0)
+  const imgBlockH = imgData ? imgH + 6 : 0
+  const wholeH = qH + QUESTION_GAP + answerH + imgBlockH
+  // The least that must start on this page: the question, the code beside the
+  // answer and its first three lines.
+  const startH = qH + QUESTION_GAP + Math.max(Math.min(aLines.length, 3) * LINE_HEIGHT, qrDataUrl ? QR_BLOCK_H : 0)
+
+  // Keep the answer, its code and its photo together when they fit on one
+  // page; otherwise start here as long as the opening fits.
+  if (y.val > top() && y.val + wholeH > maxY && (wholeH <= maxY - top() || y.val + startH > maxY)) {
+    newPage()
   }
 
   // ── Question ──────────────────────────────────────────────────────
   doc.setFont('EBGaramond', 'bolditalic')
   doc.setFontSize(QUESTION_SIZE)
   setTxt(doc, C_SECONDARY)
-  qLinesFinal.forEach((ln, i) => {
-    doc.text(ln, currentX, y.val + i * LINE_HEIGHT)
+  qLines.forEach((ln, i) => {
+    doc.text(ln, contentX(pageNum.n), y.val + i * LINE_HEIGHT)
   })
-  y.val += textHeight(qLinesFinal) + QUESTION_GAP
+  y.val += qH + QUESTION_GAP
+
+  // ── QR code, beside the start of the answer ───────────────────────
+  let qrBottom = 0
+  if (qrDataUrl) {
+    const right = contentX(pageNum.n) + W
+    const qrTop = y.val - 3.2 // level with the top of the first line's capitals
+    doc.addImage(qrDataUrl, 'PNG', right - QR_SIZE, qrTop, QR_SIZE, QR_SIZE)
+
+    doc.setFont('EBGaramond', 'italic')
+    doc.setFontSize(QR_CAPTION_SIZE)
+    setTxt(doc, C_MUTED)
+    const capY = qrTop + QR_SIZE + 3.6
+    doc.text('Scan to hear', right, capY, { align: 'right' })
+    doc.text('this memory', right, capY + QR_CAPTION_LEAD, { align: 'right' })
+    qrBottom = capY + QR_CAPTION_LEAD + 1.5
+  }
 
   // ── Answer ────────────────────────────────────────────────────────
-  if (answerText) {
-    if (isFirstInChapter) {
-      const firstLetter = answerText.charAt(0)
-      const rest = answerText.slice(1)
-
-      doc.setFont('EBGaramond', 'bold')
-      doc.setFontSize(20)
-      setTxt(doc, C_ACCENT)
-      doc.text(firstLetter, currentX, y.val + 2)
-      const dcW = doc.getTextWidth(firstLetter) + 1.5
-
-      doc.setFont('EBGaramond', 'normal')
-      doc.setFontSize(ANSWER_SIZE)
-      setTxt(doc, C_PRIMARY)
-
-      let restLines = splitText(doc, rest, currentW - dcW)
-
-      while (restLines.length > 0) {
-        const pageMaxY = PH - RECTO_BOTTOM - 10
-        const linesPerPage = Math.max(1, Math.floor((pageMaxY - y.val) / LINE_HEIGHT))
-        const chunk = restLines.slice(0, linesPerPage)
-        restLines = restLines.slice(linesPerPage)
-
-        chunk.forEach((ln, i) => {
-          doc.text(ln, currentX + dcW, y.val + i * LINE_HEIGHT)
-        })
-        y.val += chunk.length * LINE_HEIGHT
-
-        if (restLines.length > 0) {
-          doc.addPage()
-          pageNum.n++
-          pageBg(doc)
-          y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
-        }
-      }
-    } else {
-      doc.setFont('EBGaramond', 'normal')
-      doc.setFontSize(ANSWER_SIZE)
-      setTxt(doc, C_PRIMARY)
-
-      let aLinesFinal = splitText(doc, answerText, currentW)
-
-      while (aLinesFinal.length > 0) {
-        const pageMaxY = PH - RECTO_BOTTOM - 10
-        const linesPerPage = Math.max(1, Math.floor((pageMaxY - y.val) / LINE_HEIGHT))
-        const chunk = aLinesFinal.slice(0, linesPerPage)
-        aLinesFinal = aLinesFinal.slice(linesPerPage)
-
-        chunk.forEach((ln, i) => {
-          doc.text(ln, currentX, y.val + i * LINE_HEIGHT)
-        })
-        y.val += chunk.length * LINE_HEIGHT
-
-        if (aLinesFinal.length > 0) {
-          doc.addPage()
-          pageNum.n++
-          pageBg(doc)
-          y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
-        }
-      }
-    }
+  if (dropCap) {
+    doc.setFont('EBGaramond', 'bold')
+    doc.setFontSize(20)
+    setTxt(doc, C_ACCENT)
+    doc.text(dropCap, contentX(pageNum.n), y.val + 2)
   }
 
-  // ── Image — below the answer, centred ────────────────────────────
+  doc.setFont('EBGaramond', 'normal')
+  doc.setFontSize(ANSWER_SIZE)
+  setTxt(doc, C_PRIMARY)
+  for (const ln of aLines) {
+    if (y.val > maxY) {
+      newPage()
+      doc.setFont('EBGaramond', 'normal')
+      doc.setFontSize(ANSWER_SIZE)
+      setTxt(doc, C_PRIMARY)
+    }
+    // Margins are worked out per page: an answer that runs onto the facing
+    // page takes that page's margins.
+    doc.text(ln, contentX(pageNum.n) + dcW, y.val)
+    y.val += LINE_HEIGHT
+  }
+  if (qrDataUrl) y.val = Math.max(y.val, qrBottom + LINE_HEIGHT - 1.5)
+
+  // ── Photo — below the answer, centred ─────────────────────────────
   if (imgData) {
     y.val += 6 // gap between answer and image
+    if (y.val + imgH > maxY) newPage()
 
-    // If the image doesn't fit on this page, push to next
-    if (y.val + imgH > maxY) {
-      doc.addPage()
-      pageNum.n++
-      pageBg(doc)
-      y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
-    }
-
-    const imgX = contentX(pageNum.n) + (contentWidth(pageNum.n) - imgW) / 2
-
-    setDraw(doc, C_DIVIDER)
-    doc.setLineWidth(0.25)
-    doc.roundedRect(imgX - 1, y.val - 1, imgW + 2, imgH + 2, 2, 2)
+    const imgX = contentX(pageNum.n) + (W - imgW) / 2
     doc.addImage(imgData, 'JPEG', imgX, y.val, imgW, imgH)
-
     y.val += imgH + 4
-  }
-
-  // ── QR code — only if this section has a voice recording ─────────
-  if (qrUrl) {
-    try {
-      const QR_SIZE = 18
-      const qrMaxY = PH - RECTO_BOTTOM - 14
-      const qrDataUrl = await generateQRDataUrl(qrUrl)
-      const qrX = contentX(pageNum.n) + contentWidth(pageNum.n) - QR_SIZE
-      let qrY = y.val + 4
-
-      if (qrY + QR_SIZE + 8 > qrMaxY) {
-        doc.addPage()
-        pageNum.n++
-        pageBg(doc)
-        qrY = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
-        y.val = qrY
-      }
-
-      doc.addImage(qrDataUrl, 'PNG', qrX, qrY, QR_SIZE, QR_SIZE)
-
-      doc.setFont('EBGaramond', 'normal')
-      doc.setFontSize(6)
-      setTxt(doc, C_MUTED)
-      doc.text('Scan to hear', qrX + QR_SIZE / 2, qrY + QR_SIZE + 3, { align: 'center' })
-      doc.text('this memory', qrX + QR_SIZE / 2, qrY + QR_SIZE + 6.5, { align: 'center' })
-
-      y.val = Math.max(y.val, qrY + QR_SIZE + 10)
-    } catch (err) {
-      console.error('QR render error:', err)
-    }
   }
 
   y.val += SECTION_GAP
@@ -952,6 +948,18 @@ const STORY_SUBTITLES: Record<string, string> = {
   couple:  'A story of love, life, and the years built together',
 }
 
+/** The subtitle a story's book gets unless its owner changes it. */
+export function defaultSubtitleFor(storyType: string | null | undefined): string {
+  return STORY_SUBTITLES[storyType || ''] || 'A story told through memories, moments, and love'
+}
+
+export interface TrueBookOptions {
+  /** Title page (and cover) subtitle. undefined = the story's default; '' or null = none. */
+  subtitle?: string | null
+  /** "A memory worth keeping" pull-quote pages. Off unless asked for. */
+  quotePages?: boolean
+}
+
 // ─── Core PDF builder (shared by save and blob exports) ───────────
 async function buildTrueBookDoc(
   project: StoryProject,
@@ -959,7 +967,8 @@ async function buildTrueBookDoc(
   getAllImagesForExport: () => Promise<StoryImage[]>,
   loadImageAsBase64: (url: string) => Promise<string>,
   coverImageUrl: string,
-  onProgress: (pct: number, label: string) => void
+  onProgress: (pct: number, label: string) => void,
+  options: TrueBookOptions = {}
 ): Promise<jsPDF> {
   const doc = new jsPDF({ unit: 'mm', format: [PW, PH], orientation: 'portrait' })
 
@@ -1001,7 +1010,12 @@ const voiceMap = await fetchVoiceRecordings(project.id)
 const storyProfile = await fetchStoryProfile(project.id)
 
   const storyTitle    = project.title || 'My Story'
-  const storySubtitle = STORY_SUBTITLES[project.story_type || ''] || 'A story told through memories, moments, and love'
+  const storySubtitle = options.subtitle === undefined
+    ? defaultSubtitleFor(project.story_type)
+    : (options.subtitle || '').trim()
+  const quotePages = options.quotePages === true
+  /** Nothing has been drawn on the current content page yet. */
+  const pageIsEmpty = () => y.val === (isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4)
 
   const answeredChapters = [...new Set(
     answered.filter((s) => s.chapter).map((s) => s.chapter as string)
@@ -1013,7 +1027,6 @@ const storyProfile = await fetchStoryProfile(project.id)
   const pageNum = { n: 1 }
 
   // Page 1 — Half title (recto)
-  pageBg(doc)
   await renderHalfTitle(doc, storyTitle, pageNum, skipHeader, coverImageUrl, loadImageAsBase64)
 
   // Page 2 — Blank verso (correct book convention)
@@ -1028,14 +1041,12 @@ const storyProfile = await fetchStoryProfile(project.id)
   // Page 5 — TOC placeholder (recto)
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
   skipHeader.add(pageNum.n)
   const tocPageNum = pageNum.n
 
   // Page 6 — blank verso after TOC
   doc.addPage()
   pageNum.n++
-  pageBg(doc)
   skipHeader.add(pageNum.n)
 
   // Page 7 — "About this person" (recto), only if any profile data exists
@@ -1048,7 +1059,6 @@ const storyProfile = await fetchStoryProfile(project.id)
     // Following blank verso so chapters still begin cleanly on recto
     doc.addPage()
     pageNum.n++
-    pageBg(doc)
     skipHeader.add(pageNum.n)
   }
 
@@ -1074,7 +1084,6 @@ const storyProfile = await fetchStoryProfile(project.id)
       ensureRecto(doc, pageNum, skipHeader)
       doc.addPage()
       pageNum.n++
-      pageBg(doc)
 
       chapterPages.set(currentChapter, pageNum.n)
       renderChapterPage(
@@ -1088,7 +1097,6 @@ const storyProfile = await fetchStoryProfile(project.id)
 
       doc.addPage()
       pageNum.n++
-      pageBg(doc)
 
       y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
 
@@ -1096,31 +1104,29 @@ const storyProfile = await fetchStoryProfile(project.id)
       isFirstInChapter = false
     }
 
-    if (si > 0 && si % 6 === 0 && answered[si - 1]?.answer) {
-      const quote = answered[si - 1].answer!.trim()
-      if (quote.length >= 40 && !usedQuotes.has(quote)) {
-        usedQuotes.add(quote)
-        renderQuotePage(doc, quote, pageNum, skipHeader)
+    if (quotePages && si > 0 && si % 6 === 0 && answered[si - 1]?.answer) {
+      const answer = answered[si - 1].answer!.trim()
+      const quote = pullQuote(answer)
+      if (quote && !usedQuotes.has(answer)) {
+        usedQuotes.add(answer)
+        renderQuotePage(doc, quote, pageNum, skipHeader, pageIsEmpty())
         y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
       }
     }
 
     if (
+      quotePages &&
       section.is_highlighted &&
       section.answer &&
       !usedQuotes.has(section.answer.trim()) &&
       !voiceMap.has(section.id)   // ← don't pull into a quote page if it has a QR
     ) {
-      const quote = section.answer.trim()
-      if (quote.length >= 40) {
-        usedQuotes.add(quote)
-        renderQuotePage(doc, quote, pageNum, skipHeader)
-
-        // Add a fresh content page after the quote page so renderSection
-        // lands on a proper page, not the quote page itself
-        doc.addPage()
-        pageNum.n++
-        pageBg(doc)
+      const answer = section.answer.trim()
+      const quote = pullQuote(answer)
+      if (quote) {
+        usedQuotes.add(answer)
+        // renderQuotePage leaves a fresh page ready for this answer.
+        renderQuotePage(doc, quote, pageNum, skipHeader, pageIsEmpty())
         y.val = isRecto(pageNum.n) ? RECTO_TOP + 4 : VERSO_TOP + 4
       }
     }
@@ -1165,12 +1171,51 @@ const storyProfile = await fetchStoryProfile(project.id)
   // ── TOC ────────────────────────────────────────────────────────────
   onProgress(93, 'Building table of contents…')
   doc.setPage(tocPageNum)
-  pageBg(doc)
   const tocPageRef = { n: tocPageNum }
   renderTableOfContents(doc, answeredChapters, chapterPages, tocPageRef, skipHeader)
 
 
   return doc
+}
+
+// ─── Build with the right gutter ──────────────────────────────────
+// Builds run one after another: INNER_MARGIN is shared by the whole module.
+let buildQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Builds the book, then checks the inside margin against the finished page
+ * count. If the book is long enough to need a wider one (over 150 pages), it
+ * is built again with it. Photos are loaded once and reused.
+ */
+function buildWithGutter(
+  project: StoryProject,
+  sections: StorySection[],
+  getAllImagesForExport: () => Promise<StoryImage[]>,
+  loadImageAsBase64: (url: string) => Promise<string>,
+  coverImageUrl: string,
+  onProgress: (pct: number, label: string) => void,
+  options: TrueBookOptions
+): Promise<jsPDF> {
+  const run = async () => {
+    const cache = new Map<string, Promise<string>>()
+    const load = (url: string) => {
+      if (!cache.has(url)) cache.set(url, loadImageAsBase64(url))
+      return cache.get(url)!
+    }
+    let gutter = gutterFor(0)
+    for (let pass = 0; ; pass++) {
+      INNER_MARGIN = gutter
+      const doc = await buildTrueBookDoc(project, sections, getAllImagesForExport, load, coverImageUrl, onProgress, options)
+      const needed = gutterFor(doc.getNumberOfPages())
+      // A wider gutter only adds pages, so one rebuild settles it.
+      if (needed <= gutter || pass > 0) return doc
+      gutter = needed
+      onProgress(20, 'Widening the inside margin for a thicker book…')
+    }
+  }
+  const result = buildQueue.then(run, run)
+  buildQueue = result.catch(() => undefined)
+  return result
 }
 
 // ─── Main export composable ───────────────────────────────────────
@@ -1186,7 +1231,8 @@ export function useStoryTrueBookExport() {
     sections: StorySection[],
     getAllImagesForExport: () => Promise<StoryImage[]>,
     loadImageAsBase64: (url: string) => Promise<string>,
-    coverImageUrl: string
+    coverImageUrl: string,
+    options: TrueBookOptions = {}
   ): Promise<void> {
     isExporting.value   = true
     progress.value      = 0
@@ -1194,12 +1240,13 @@ export function useStoryTrueBookExport() {
     error.value         = ''
 
     try {
-      const doc = await buildTrueBookDoc(
+      const doc = await buildWithGutter(
         project, sections, getAllImagesForExport, loadImageAsBase64, coverImageUrl,
         (pct, label) => {
           progress.value = pct
           progressLabel.value = label
-        }
+        },
+        options
       )
 
       progressLabel.value = 'Saving your book…'
@@ -1234,7 +1281,8 @@ export function useStoryTrueBookExport() {
     sections: StorySection[],
     getAllImagesForExport: () => Promise<StoryImage[]>,
     loadImageAsBase64: (url: string) => Promise<string>,
-    coverImageUrl: string
+    coverImageUrl: string,
+    options: TrueBookOptions = {}
   ): Promise<{blob:Blob; pageCount: number}>{
     isExporting.value   = true
     progress.value      = 0
@@ -1242,12 +1290,13 @@ export function useStoryTrueBookExport() {
     error.value         = ''
 
     try {
-      const doc = await buildTrueBookDoc(
+      const doc = await buildWithGutter(
         project, sections, getAllImagesForExport, loadImageAsBase64, coverImageUrl,
         (pct, label) => {
           progress.value = pct
           progressLabel.value = label
-        }
+        },
+        options
       )
 
       progressLabel.value = 'Preparing for print…'

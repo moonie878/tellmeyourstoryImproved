@@ -42,12 +42,34 @@
 //   December (see docs/cover-fix-2026-12.md): constants moved here and shared; safe margin enforced on every
 //   line of text and image; geometry proven by `npm run test:cover`.
 //
-// WARNING — softcover and dustjacket have NOT been checked against a template.
-// Their values are still assumptions. Download the templates for
-// 0600X0900.FC.STD.PB.060UW444.MXX and 0600X0900.FC.PRE.LW.080CW444.GNG and
-// measure them the same way before trusting a printed one.
+// Softcover: the 3.175mm bleed is confirmed by Lulu's /cover-dimensions (the
+// sheet is two pages + spine + 2 x 3.175mm). The 12.7mm (0.5in) safety margin
+// is Lulu's Book Creation Guide figure; it has not been measured off a
+// softcover template. Dustjacket has NOT been checked against a template —
+// download the one for 0600X0900.FC.PRE.LW.080CW444.GNG before selling it.
 
 export type BindingType = 'softcover' | 'hardcover' | 'dustjacket'
+
+/**
+ * Which cover layout a Lulu package needs, read from its binding segment
+ * (Trim.Ink.Quality.BINDING.Paper.Finish): CW = case wrap (hardcover),
+ * LW = linen wrap with a dust jacket, anything else (PB, CO…) = softcover.
+ * Finish, paper and colour quality don't change the cover geometry, so a
+ * matte or standard-colour package gets the same layout as gloss/premium.
+ */
+export function bindingFromPodId(podId: string | null | undefined): BindingType {
+  const binding = String(podId || '').split('.')[3]
+  if (binding === 'CW') return 'hardcover'
+  if (binding === 'LW') return 'dustjacket'
+  return 'softcover'
+}
+
+/**
+ * Lulu: "If your book is 80 pages or fewer, do not include spine text", and
+ * keep 0.125in (3.175mm) between spine text and each spine fold.
+ */
+export const SPINE_TEXT_MIN_PAGES = 81
+export const SPINE_TEXT_CLEARANCE = 3.175
 
 export const TRIM_W = 152.4   // mm — 6in page. Fallback sizing only; never used for layout.
 export const TRIM_H = 228.6   // mm — 9in page. Fallback sizing only; never used for layout.
@@ -71,7 +93,8 @@ export const EDGE_ALLOWANCE: Record<BindingType, number> = {
  * LAYOUT — how much of each outer sheet edge disappears on the finished book:
  * where the visible cover begins.
  *
- *  softcover / dustjacket — 3.175mm (0.125in) bleed, trimmed off. UNVERIFIED.
+ *  softcover              — 3.175mm (0.125in) bleed, trimmed off. Confirmed by Lulu's API.
+ *  dustjacket             — 3.175mm, assumed. UNVERIFIED.
  *  hardcover case wrap    — 15.875mm (0.625in) folded under the board. Template.
  */
 export const LOST_EDGE: Record<BindingType, number> = {
@@ -94,11 +117,12 @@ export const BOARD_OVERHANG: Record<BindingType, number> = {
 /**
  * Keep every piece of text, every image and every rule at least this far
  * inside each visible panel edge — the spine edge included.
- * Hardcover 15.875mm is Lulu's template safety margin. Softcover/dustjacket
- * 8mm is our own choice, unverified against a template.
+ * Hardcover 15.875mm is Lulu's template safety margin. Softcover 12.7mm
+ * (0.5in) is the Book Creation Guide's paperback figure. Dustjacket 8mm is our
+ * own choice, unverified against a template.
  */
 export const SAFE_MARGIN: Record<BindingType, number> = {
-  softcover:  8,
+  softcover:  12.7,
   hardcover:  15.875,
   dustjacket: 8,
 }

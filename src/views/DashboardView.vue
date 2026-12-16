@@ -472,7 +472,7 @@
     <Transition name="fade">
       <div v-if="bindingModalOpen && bindingModalStory" class="fixed inset-0 z-50 flex items-center justify-center px-4">
         <div class="absolute inset-0 bg-black/50" @click="bindingModalOpen = false" />
-        <div class="relative w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div class="relative max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white shadow-2xl">
 
           <div class="border-b border-stone-100 px-6 py-5">
             <h2 class="font-display text-lg font-bold text-stone-900">Check and order your book</h2>
@@ -480,6 +480,39 @@
           </div>
 
           <div class="px-6 py-5">
+            <!-- The words on the cover and title page, and optional quote pages -->
+            <div class="mb-4 space-y-4 rounded-xl border border-stone-200 p-4">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Title</p>
+                <p class="mt-1 text-sm font-semibold text-stone-900">{{ bindingModalStory.title || 'My Story' }}</p>
+                <ApostropheHint :title="bindingModalStory.title" @accept="acceptBookTitle" />
+              </div>
+              <div>
+                <label for="book-subtitle" class="text-xs font-semibold uppercase tracking-wide text-stone-500">Subtitle</label>
+                <input
+                  id="book-subtitle"
+                  v-model="bookSubtitle"
+                  type="text"
+                  maxlength="120"
+                  :disabled="bookNoSubtitle"
+                  class="mt-1 min-h-[44px] w-full rounded-lg border border-stone-300 px-3 text-base text-stone-900 disabled:bg-stone-50 disabled:text-stone-400"
+                  @change="rebuildBookInterior"
+                />
+                <label class="mt-2 flex min-h-[44px] items-center gap-3 text-sm text-stone-700">
+                  <input v-model="bookNoSubtitle" type="checkbox" class="h-5 w-5 accent-[#7C5C3B]" @change="rebuildBookInterior" />
+                  No subtitle
+                </label>
+                <p class="text-xs text-stone-500">Printed under the title on the cover and the title page.</p>
+              </div>
+              <label class="flex items-start gap-3 text-sm text-stone-700">
+                <input v-model="bookQuotePages" type="checkbox" class="mt-0.5 h-5 w-5 accent-[#7C5C3B]" @change="rebuildBookInterior" />
+                <span>
+                  Add quote pages
+                  <span class="block text-xs text-stone-500">A line or two from some answers, on a page of its own. Adds pages, which can change the price.</span>
+                </span>
+              </label>
+            </div>
+
             <div v-if="!bindingModalPricesReady" class="flex flex-col items-center gap-3 py-8">
               <svg class="h-6 w-6 animate-spin text-[#7C5C3B]" viewBox="0 0 24 24" fill="none">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
@@ -576,8 +609,10 @@ import { hasStorytellerAnswered, type StorytellerLink } from '../lib/storyteller
 import { STORY_TYPES } from '../data/storyTypes'
 import StorytellerInviteModal from '../components/story/StorytellerInviteModal.vue'
 import { isValidStoryType, takePendingStoryType } from '../lib/pendingStoryTypes'
-import { useStoryTrueBookExport } from '../composables/useTrueBookExport'
+import { useStoryTrueBookExport, defaultSubtitleFor, type TrueBookOptions } from '../composables/useTrueBookExport'
 import { generateCoverPDF } from '../lib/generateCoverPDF'
+import { bindingFromPodId } from '../lib/coverSpec'
+import ApostropheHint from '../components/story/ApostropheHint.vue'
 import CoverTestPanel from '../components/dev/CoverTestPanel.vue'
 import PrintOrderModal from '../components/print/PrintOrderModal.vue'
 import { useShare } from '../composables/useShare'
@@ -685,7 +720,8 @@ const howItWorks = [
 
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL as string
-const POD_PACKAGE_ID = '0600X0900.FC.STD.PB.060UW444.MXX'
+/** Only for an order whose metadata has no package (it always should). */
+const POD_PACKAGE_ID = '0600X0900.FC.STD.PB.080CW444.MXX'
 
 
 
@@ -703,6 +739,62 @@ const selectedBindingId = ref<BindingId>('softcover')
 const bindingModalPricesReady  = ref(false)
 const bindingModalPageCount    = ref<number | null>(null)
 const bindingModalInteriorBlob = ref<Blob | null>(null)
+
+// What the customer chose for the book's words in the order modal. Sent with
+// the order (Stripe metadata / print session) so the files built after
+// payment match what they priced and previewed.
+const bookSubtitle   = ref('')
+const bookNoSubtitle = ref(false)
+const bookQuotePages = ref(false)
+/** The choices the cached interior was built with. */
+let bindingModalBuiltKey = ''
+/** Bumped on every rebuild, so a slow earlier build can't land on top of a newer one. */
+let interiorBuildId = 0
+
+function currentBookOptions(): TrueBookOptions {
+  return {
+    subtitle: bookNoSubtitle.value ? null : (bookSubtitle.value.trim() || null),
+    quotePages: bookQuotePages.value,
+  }
+}
+
+/** The same choices, read back from an order's metadata. */
+function bookOptionsFromMetadata(meta: Record<string, string> | undefined, story: any): TrueBookOptions {
+  return {
+    subtitle: meta?.coverNoSubtitle === 'true'
+      ? null
+      : (meta?.coverSubtitle || defaultSubtitleFor(story.story_type)),
+    quotePages: meta?.quotePages === 'true',
+  }
+}
+
+const optionsKey = (o: TrueBookOptions) => JSON.stringify([o.subtitle ?? null, !!o.quotePages])
+
+const PRINT_CHOICES_KEY = (storyId: string) => `print-choices:${storyId}`
+
+function rebuildBookInterior() {
+  const story = bindingModalStory.value
+  if (!story) return
+  try {
+    localStorage.setItem(PRINT_CHOICES_KEY(story.id), JSON.stringify({
+      subtitle: bookSubtitle.value, noSubtitle: bookNoSubtitle.value, quotePages: bookQuotePages.value,
+    }))
+  } catch { /* private mode: choices just aren't remembered */ }
+  if (optionsKey(currentBookOptions()) === bindingModalBuiltKey && bindingModalInteriorBlob.value) return
+  bindingModalPricesReady.value = false
+  prepareInteriorForPricing(story)
+}
+
+/** "Use it" on the apostrophe hint in the order modal. */
+async function acceptBookTitle(title: string) {
+  const story = bindingModalStory.value
+  if (!story) return
+  const { error } = await supabase.from('story_projects').update({ title }).eq('id', story.id)
+  if (error) { alert('Could not save the title. Please try again.'); return }
+  story.title = title
+  bindingModalBuiltKey = ''   // the title is on the title page and running heads
+  rebuildBookInterior()
+}
 
 // The Keepsake (£79) includes one printed hardback. The credit is how that
 // gets ordered without charging again — see /redeem-print-credit in server.js.
@@ -744,6 +836,19 @@ function openBindingModal(story: any) {
   bindingModalPricesReady.value = false
   bindingModalPageCount.value = null
   bindingModalInteriorBlob.value = null
+  bindingModalBuiltKey = ''
+
+  bookSubtitle.value = defaultSubtitleFor(story.story_type)
+  bookNoSubtitle.value = false
+  bookQuotePages.value = false
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRINT_CHOICES_KEY(story.id)) || 'null')
+    if (saved) {
+      if (typeof saved.subtitle === 'string' && saved.subtitle.trim()) bookSubtitle.value = saved.subtitle
+      bookNoSubtitle.value = saved.noSubtitle === true
+      bookQuotePages.value = saved.quotePages === true
+    }
+  } catch { /* nothing remembered */ }
 
   // Generate the interior PDF immediately so we know the REAL page count
   // before showing any price. Previously, a flat price was shown here and
@@ -785,6 +890,8 @@ async function bookSectionsFor(story: any) {
 }
 
 async function prepareInteriorForPricing(story: any) {
+  const buildId = ++interiorBuildId
+  const options = currentBookOptions()
   try {
     const mergedSections = await bookSectionsFor(story)
 
@@ -793,17 +900,19 @@ async function prepareInteriorForPricing(story: any) {
     }
 
     const { blob: interiorBlob, pageCount: actualPageCount } = await exportTrueBookAsBlob(
-      story, mergedSections, getAllImagesForExport, loadImageAsBase64, story.cover_image_url || ''
+      story, mergedSections, getAllImagesForExport, loadImageAsBase64, story.cover_image_url || '', options
     )
 
-    // Only apply if the modal is still open for this same story — guards
-    // against a stale result landing after the user closed/changed stories.
-    if (bindingModalStory.value?.id !== story.id) return
+    // Only apply if the modal is still open for this same story, and this is
+    // the latest build — guards against a stale result landing late.
+    if (bindingModalStory.value?.id !== story.id || buildId !== interiorBuildId) return
 
+    bindingModalBuiltKey = optionsKey(options)
     bindingModalInteriorBlob.value = interiorBlob
     bindingModalPageCount.value    = actualPageCount
     bindingModalPricesReady.value  = true
   } catch (err) {
+    if (buildId !== interiorBuildId) return
     console.error('Failed to prepare interior for pricing:', err)
     bindingModalPricesReady.value = false
     alert('Could not calculate pricing for this book. Please try again.')
@@ -977,6 +1086,15 @@ async function loadImageAsBase64(url: string): Promise<string> {
 
 // ─── Print order flow ─────────────────────────────────────────────────────────
 
+/** The book's words, as the print endpoints expect them. */
+function bookChoicesBody() {
+  return {
+    coverSubtitle: bookSubtitle.value.trim(),
+    noSubtitle:    bookNoSubtitle.value || !bookSubtitle.value.trim(),
+    quotePages:    bookQuotePages.value,
+  }
+}
+
 // Step 1 — redirect to Stripe checkout
 async function startPrintOrder(story: any) {
   generatingPrintId.value = story.id
@@ -1008,6 +1126,7 @@ async function startPrintOrder(story: any) {
           storyTitle: story.title || 'My Story',
           podId:      binding.podId,
           pageCount,
+          ...bookChoicesBody(),
         }),
       })
 
@@ -1058,6 +1177,7 @@ async function startPrintOrder(story: any) {
         binding:    binding.label,
         includesPhotoBook:  binding.includesPhotoBook,
         pageCount,
+        ...bookChoicesBody(),
       }),
     })
 
@@ -1081,7 +1201,15 @@ async function openPrintModal(story: any, sessionId: string) {
     if (!user) return
 
     const storyTitle = story.title || 'My Story'
-    const subtitle   = 'A life told through memories, moments, and love'
+
+    // The order's metadata says which book was bought and with which words.
+    const sessionResponse = await fetch(`${API_BASE}/stripe-session/${sessionId}`)
+    const sessionData     = await sessionResponse.json()
+    const podId           = sessionData.metadata?.podId || POD_PACKAGE_ID
+    const amountCharged   = parseInt(sessionData.metadata?.amount || '2998') / 100
+    const bookOptions     = bookOptionsFromMetadata(sessionData.metadata, story)
+    const subtitle        = bookOptions.subtitle ?? null
+    console.log('Session metadata:', JSON.stringify(sessionData.metadata))
 
     async function getAllImagesForExport() {
       return getProjectImagesForExport(story.id)
@@ -1094,7 +1222,11 @@ async function openPrintModal(story: any, sessionId: string) {
     let interiorBlob: Blob
     let actualPageCount: number
 
-    if (bindingModalInteriorBlob.value && bindingModalStory.value?.id === story.id) {
+    if (
+      bindingModalInteriorBlob.value &&
+      bindingModalStory.value?.id === story.id &&
+      bindingModalBuiltKey === optionsKey(bookOptions)
+    ) {
       interiorBlob = bindingModalInteriorBlob.value
       actualPageCount = bindingModalPageCount.value!
       console.log('Reusing pre-generated interior PDF, page count:', actualPageCount)
@@ -1102,20 +1234,13 @@ async function openPrintModal(story: any, sessionId: string) {
       const mergedSections = await bookSectionsFor(story)
 
       const result = await exportTrueBookAsBlob(
-        story, mergedSections, getAllImagesForExport, loadImageAsBase64, story.cover_image_url || ''
+        story, mergedSections, getAllImagesForExport, loadImageAsBase64, story.cover_image_url || '', bookOptions
       )
       interiorBlob = result.blob
       actualPageCount = result.pageCount
       console.log('Regenerated interior PDF (no cached version available), page count:', actualPageCount)
     }
 
-    // Get session metadata to retrieve selected binding
-const sessionResponse = await fetch(`${API_BASE}/stripe-session/${sessionId}`)
-const sessionData     = await sessionResponse.json()
-const podId           = sessionData.metadata?.podId || POD_PACKAGE_ID
-const amountCharged   = parseInt(sessionData.metadata?.amount || '2998') / 100
-
-console.log('Session metadata:', JSON.stringify(sessionData.metadata))
 
 // Only generate photo book if they purchased the bundle
 const includesPhotoBook = sessionData.metadata?.includesPhotoBook === 'true'
@@ -1169,9 +1294,9 @@ console.log('Converted dims mm:', luluWidth, luluHeight)
       luluWidth:     luluWidth,
       luluHeight:    luluHeight,
       luluSpine:     luluSpine,
-      bindingType: podId === '0600X0900.FC.PRE.LW.080CW444.GNG' ? 'dustjacket' 
-             : podId === '0600X0900.FC.PRE.CW.080CW444.GXX' ? 'hardcover' 
-             : 'softcover',
+      // From the package's binding segment (.CW. / .LW. / .PB.), so matte,
+      // gloss, premium and standard colour all get the right layout.
+      bindingType:   bindingFromPodId(podId),
     })
 
 if (debugPdfEnabled()) {

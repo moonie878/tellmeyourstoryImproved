@@ -92,8 +92,8 @@ import { EDGE_ALLOWANCE } from '../../lib/coverSpec'
 import { authHeaders } from '../../lib/authHeaders'
 
 const POD_IDS: Record<BindingType, string> = {
-  softcover:  '0600X0900.FC.STD.PB.060UW444.MXX',
-  hardcover:  '0600X0900.FC.PRE.CW.080CW444.GXX',
+  softcover:  '0600X0900.FC.STD.PB.080CW444.MXX',
+  hardcover:  '0600X0900.FC.PRE.CW.080CW444.MXX',
   dustjacket: '0600X0900.FC.PRE.LW.080CW444.GNG',
 }
 
