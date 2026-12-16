@@ -8,23 +8,30 @@
 
       <form class="mt-6 space-y-4" @submit.prevent="handleResetPassword">
         <div>
-          <label class="text-sm font-medium">New password</label>
+          <label for="reset-password" class="text-sm font-medium">New password</label>
           <input
+            id="reset-password"
             v-model="password"
+            name="new-password"
             type="password"
+            autocomplete="new-password"
             required
-            minlength="6"
+            minlength="8"
+            placeholder="At least 8 characters"
             class="mt-1 w-full rounded-xl border border-stone-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-stone-900"
           />
         </div>
 
         <div>
-          <label class="text-sm font-medium">Confirm password</label>
+          <label for="reset-password-confirm" class="text-sm font-medium">Confirm password</label>
           <input
+            id="reset-password-confirm"
             v-model="confirmPassword"
+            name="confirm-password"
             type="password"
+            autocomplete="new-password"
             required
-            minlength="6"
+            minlength="8"
             class="mt-1 w-full rounded-xl border border-stone-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-stone-900"
           />
         </div>
@@ -75,9 +82,15 @@ onMounted(async () => {
 })
 
 async function handleResetPassword() {
+  if (loading.value) return   // Enter pressed again while saving
   errorMessage.value = ''
   successMessage.value = ''
 
+  // Same rule as sign-up (the browser also checks minlength).
+  if (password.value.length < 8) {
+    errorMessage.value = 'Password must be at least 8 characters.'
+    return
+  }
   if (password.value !== confirmPassword.value) {
     errorMessage.value = 'Passwords do not match.'
     return
