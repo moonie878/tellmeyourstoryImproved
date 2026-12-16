@@ -6,6 +6,7 @@ const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
 const printOrders = require('./printOrders')
 const payments = require('./payments')
+const { analyticsIdMetadata, purchaseDistinctId } = require('./analyticsId')
 const security = require('./security')
 const writingAssist = require('./writingAssist')
 const { mountMail } = require('./mail')
@@ -254,7 +255,9 @@ async function handleCheckoutCompleted(event, session, stepFailed) {
   // ── Analytics: one purchase_completed event for every kind of payment ──
   // distinct_id = Supabase user id, the same id the site passes to
   // posthog.identify(), so this lands on the same person as their funnel.
-  // Gifts and tribute videos can be bought logged out → fall back to email.
+  // Gifts and tribute videos can be bought logged out → the browser's
+  // anonymous PostHog id if it was sent (server/analyticsId.js), so the
+  // order lands on the visit it came from; otherwise the email, as before.
   // The uuid is fixed per session, so a retried webhook doesn't count twice.
   const buyerEmailForTracking =
     session.customer_details?.email || session.metadata?.buyerEmail || null
@@ -272,7 +275,7 @@ async function handleCheckoutCompleted(event, session, stepFailed) {
   } else {
     await trackServerEvent({
       event: 'purchase_completed',
-      distinctId: userId || buyerEmailForTracking,
+      distinctId: purchaseDistinctId({ userId, metadata: session.metadata, buyerEmail: buyerEmailForTracking }),
       uuid: uuidFrom(`stripe:${session.id}`),
       timestamp: new Date(event.created * 1000).toISOString(),
       properties: {
@@ -2954,6 +2957,7 @@ app.post('/create-tribute-checkout', async (req, res) => {
         subject_name: subjectName,
         purchaseType: 'tribute_video',
         amount:       String(TRIBUTE_PRICE),
+        ...analyticsIdMetadata(req.body),
       },
     })
 
@@ -3085,6 +3089,7 @@ app.post('/create-gift-checkout', async (req, res) => {
         deliveryMode:     delivery.scheduled ? 'scheduled' : 'buyer',
         deliverAt:        delivery.scheduled ? delivery.deliverAt.toISOString() : '',
         buyerDisplayName: delivery.scheduled ? delivery.buyerDisplayName : '',
+        ...analyticsIdMetadata(req.body),
       },
     })
 
