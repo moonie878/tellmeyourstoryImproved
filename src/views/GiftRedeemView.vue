@@ -71,6 +71,7 @@
 
             <!-- Whose story. For the two single-story gifts this decides which
                  story the gift unlocks; for the others, which story opens first. -->
+            <form @submit.prevent="redeemGift">
             <fieldset class="mb-5">
               <legend class="w-full text-center text-sm font-semibold text-stone-800">
                 {{ singleStory ? 'Whose story is this gift for?' : 'Whose story will you start with?' }}
@@ -92,12 +93,13 @@
             </fieldset>
 
             <button
-              @click="redeemGift"
+              type="submit"
               :disabled="redeeming || !choice"
               class="w-full rounded-full bg-[#7C5C3B] py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
             >
               {{ redeeming ? 'Redeeming…' : 'Redeem your gift →' }}
             </button>
+            </form>
           </div>
 
           <p v-if="redeemError" class="mt-3 text-center text-xs text-red-500">{{ redeemError }}</p>
@@ -182,7 +184,7 @@ onMounted(async () => {
 })
 
 async function redeemGift() {
-  if (!user.value || !chosen.value) return
+  if (redeeming.value || !user.value || !chosen.value) return
   redeeming.value = true
   redeemError.value = ''
 

@@ -65,15 +65,17 @@
           <div class="flex-1 border-t border-stone-200"></div>
         </div>
 
-        <!-- Email/password form -->
-        <div class="space-y-4">
+        <!-- Email/password form: a real form, so Enter submits it once and
+             password managers recognise it. novalidate: the page shows its
+             own messages under each field. -->
+        <form class="space-y-4" novalidate @submit.prevent="handleRegister">
 
           <div>
             <label for="register-email" class="text-sm font-medium text-[#1C1917]">Email</label>
             <input
               id="register-email"
               v-model="email"
-              @keydown.enter="handleRegister"
+              name="email"
               type="email"
               autocomplete="email"
               placeholder="your@email.com"
@@ -90,7 +92,7 @@
               <input
                 id="register-password"
                 v-model="password"
-                @keydown.enter="handleRegister"
+                name="password"
                 :type="showPassword ? 'text' : 'password'"
                 autocomplete="new-password"
                 placeholder="At least 8 characters"
@@ -164,8 +166,7 @@
           <!-- Submit button -->
           <button
             v-if="!success"
-            type="button"
-            @click="handleRegister"
+            type="submit"
             :disabled="loading"
             class="w-full rounded-full bg-[#7C5C3B] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
           >
@@ -186,7 +187,7 @@
             <router-link to="/privacy" class="underline hover:text-stone-600">privacy policy</router-link>.
           </p>
 
-        </div>
+        </form>
       </div>
 
       <p class="mt-6 text-center text-sm text-[#5C534E]">
@@ -383,6 +384,8 @@ async function handleGoogleLogin() {
 }
 
 async function handleRegister() {
+  // Enter pressed again while it's working, or after the account was made.
+  if (loading.value || success.value) return
   errorMessage.value = ''
   turnstileError.value = ''
 

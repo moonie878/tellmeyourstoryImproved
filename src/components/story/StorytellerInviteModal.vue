@@ -256,6 +256,7 @@ function newToken() {
 }
 
 async function createLink() {
+  if (saving.value) return   // Enter pressed again while saving
   error.value = ''
   saving.value = true
   try {
@@ -336,7 +337,7 @@ function startEdit() {
 }
 
 async function saveEdit() {
-  if (!link.value) return
+  if (saving.value || !link.value) return
   error.value = ''
   saving.value = true
   try {

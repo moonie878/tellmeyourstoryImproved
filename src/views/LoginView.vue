@@ -33,13 +33,17 @@
           <div class="flex-1 border-t border-stone-200"></div>
         </div>
 
-        <!-- Email/password form -->
-        <div class="space-y-4">
+        <!-- Email/password form: a real form, so Enter signs in and password
+             managers recognise it. -->
+        <form class="space-y-4" @submit.prevent="handleLogin">
           <div>
-            <label class="text-sm font-medium text-[#1C1917]">Email</label>
+            <label for="login-email" class="text-sm font-medium text-[#1C1917]">Email</label>
             <input
+              id="login-email"
               v-model="email"
+              name="email"
               type="email"
+              autocomplete="username"
               required
               placeholder="your@email.com"
               class="mt-1 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5C3B]"
@@ -47,10 +51,13 @@
           </div>
 
           <div>
-            <label class="text-sm font-medium text-[#1C1917]">Password</label>
+            <label for="login-password" class="text-sm font-medium text-[#1C1917]">Password</label>
             <input
+              id="login-password"
               v-model="password"
+              name="password"
               type="password"
+              autocomplete="current-password"
               required
               placeholder="Your password"
               class="mt-1 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5C3B]"
@@ -76,7 +83,7 @@
           <p v-else-if="errorMessage" class="text-sm text-red-600">{{ errorMessage }}</p>
 
           <button
-            @click="handleLogin"
+            type="submit"
             :disabled="loading"
             class="w-full rounded-full bg-[#7C5C3B] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
           >
@@ -90,7 +97,7 @@
               <p class="mt-1 text-xs text-stone-400">This can take a few seconds on first login. It won't happen again.</p>
             </div>
           </Transition>
-        </div>
+        </form>
       </div>
 
       <p class="mt-5 text-center text-sm text-[#8C847E]">
@@ -166,6 +173,7 @@ async function handleGoogleLogin() {
 }
 
 async function handleLogin() {
+  if (loading.value) return   // Enter pressed again while signing in
   loading.value = true
   errorMessage.value = ''
   notConfirmed.value = ''

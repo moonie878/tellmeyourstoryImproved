@@ -8,10 +8,13 @@
 
       <form class="mt-6 space-y-4" @submit.prevent="handleForgotPassword">
         <div>
-          <label class="text-sm font-medium">Email</label>
+          <label for="forgot-email" class="text-sm font-medium">Email</label>
           <input
+            id="forgot-email"
             v-model="email"
+            name="email"
             type="email"
+            autocomplete="email"
             required
             class="mt-1 w-full rounded-xl border border-stone-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-stone-900"
           />
@@ -54,6 +57,7 @@ const errorMessage = ref('')
 const successMessage = ref('')
 
 async function handleForgotPassword() {
+  if (loading.value) return   // Enter pressed again while sending
   loading.value = true
   errorMessage.value = ''
   successMessage.value = ''
