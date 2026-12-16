@@ -69,6 +69,12 @@ export interface CoverDesign {
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
 
+/**
+ * Photo style, plain spine: the photo runs this far onto the spine, so a fold
+ * a little off still shows no cover colour on the front edge. Under Lulu's
+ * 3.175mm spine-text clearance, so it never reaches the spine text.
+ */
+export const PHOTO_ONTO_SPINE_MM = 3
 export const MAX_ZOOM = 4
 /** Effective resolution of a photo at its printed size. */
 export const DPI_WARN = 300

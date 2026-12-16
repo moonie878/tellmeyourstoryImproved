@@ -18,7 +18,7 @@
  * Asserts, per case:
  *   - the sheet Lulu gave matches the template's arithmetic
  *   - front, back and spine content are centred on Lulu's board/spine centres
- *     (±0.3mm), and the front block on the board's vertical centre
+ *     (±0.3mm), and the front block (Original, Framed) on the board's vertical centre
  *   - every text line is centred on its panel (±0.3mm), except the back
  *     header label, which is centred on the dark band (ends 6mm before the
  *     spine fold); no rules on the spine folds
@@ -464,7 +464,8 @@ function checkCase(c, pdf) {
   const backgrounds = pdf.items.filter(isBackground)
   if (style === 'photo' && c.design?.photo && backgrounds.length !== 1) fails.push(`photo style: ${backgrounds.length} full-bleed photos, want 1`)
   if (style === 'photo' && backgrounds.length) {
-    const want = c.design.wrapPhoto ? 0 : (c.sheetW + c.spine) / 2
+    // Plain spine: 3mm onto the spine (PHOTO_ONTO_SPINE_MM, typed in).
+    const want = c.design.wrapPhoto ? 0 : (c.sheetW + c.spine) / 2 - 3
     near('photo starts at', backgrounds[0].box.x0, want)
   }
   const marks = pdf.items.filter((it) => it.kind !== 'fill' && !isFoldRule(it) && !isBackground(it))
@@ -513,7 +514,7 @@ function checkCase(c, pdf) {
   if (frontStrokes > maxStrokes) fails.push(`front has ${frontStrokes} strokes — ${style} allows ${maxStrokes}`)
   const fb = union(front.map((it) => it.box))
   if (style !== 'modern') near('front content centre (across)', cx(fb), cx(g.front))
-  if (style === 'current') near('front content centre (down)', cy(fb), g.cy)
+  if (style === 'current' || style === 'framed') near('front content centre (down)', cy(fb), g.cy)
   if (style === 'framed' && c.design?.photo && !front.some((it) => it.kind === 'image')) fails.push('framed: no photo on the front')
   near('back content centre (across)', cx(union(back.filter((it) => !bandLabels.includes(it)).map((it) => it.box))), cx(g.back))
   const spineTexts = spine.filter((it) => it.kind === 'text')
@@ -526,6 +527,10 @@ function checkCase(c, pdf) {
       const sb = union(spineTexts.map((it) => it.box))
       near('spine title centre (across)', cx(sb), g.spineCX)
       near('spine title centre (down)', cy(sb), g.cy)
+      // A photo on the front reaches onto the spine; never under the words.
+      if (style === 'photo' && !c.design.wrapPhoto && backgrounds.length && sb.x1 > backgrounds[0].box.x0 - EPS) {
+        fails.push(`spine text (to ${f2(sb.x1)}mm) runs into the photo (from ${f2(backgrounds[0].box.x0)}mm)`)
+      }
       const want = c.design?.spineText || c.title
       const got = spineTexts.map((it) => it.text).join('')
       if (!got.startsWith(want.slice(0, 12).replace(/…$/, ''))) fails.push(`spine reads "${got}", want "${want}"`)

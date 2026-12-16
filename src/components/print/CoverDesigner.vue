@@ -152,8 +152,8 @@
         </button>
         <label v-if="uploadPhoto" class="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 text-center text-xs text-stone-600">
           <span class="text-xl leading-none">+</span>
-          {{ uploading ? 'Uploading…' : 'Upload' }}
-          <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" :disabled="uploading" @change="onUpload" />
+          {{ uploading === 'converting' ? 'Preparing…' : uploading ? 'Uploading…' : 'Upload' }}
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" class="sr-only" :disabled="!!uploading" @change="onUpload" />
         </label>
       </div>
       <p v-if="!photos.length && !uploadPhoto" class="mt-2 text-sm text-stone-600">Add a photo to your story to use it here.</p>
@@ -210,13 +210,14 @@ import ApostropheHint from '../story/ApostropheHint.vue'
 import CoverPhotoPositioner, { type GuideLine } from './CoverPhotoPositioner.vue'
 import { COVER_COLOURS, GUIDE_COLOURS, PHOTO_GRADIENT, TEXT_COLOURS, css } from '../../lib/coverColours'
 import {
-  COLOUR_ORDER, COVER_STYLES, DPI_BLOCK, LIMITS, READ_EASY, isLightText, nameFromTitle, photoQuality, spineTextSize,
+  COLOUR_ORDER, COVER_STYLES, DPI_BLOCK, LIMITS, PHOTO_ONTO_SPINE_MM, READ_EASY, isLightText, nameFromTitle, photoQuality, spineTextSize,
   styleInfo, textColoursFor, type CoverDesign, type CoverStyle, type TextColourInfo,
 } from '../../lib/coverDesign'
 import { SPINE_TEXT_MIN_PAGES, coverGeometry, type BindingType } from '../../lib/coverSpec'
 import { generateCoverPDF, getCoverDimensions } from '../../lib/generateCoverPDF'
 import { canvasImageTools } from '../../lib/coverPhoto'
 import { renderCoverPreview } from '../../lib/coverPreview'
+import { isHeicFile, toJpegIfHeic } from '../../lib/heicToJpeg'
 import type { CoverPhotoOption } from '../../composables/useCoverDesign'
 
 export interface CoverStatus {
@@ -279,7 +280,8 @@ function choosePhoto(path: string) {
   update({ photo: { path, zoom: 1, x: 0.5, y: 0.5, bw: props.design.photo?.bw ?? false } })
 }
 
-const uploading = ref(false)
+/** false, or what the upload is doing: converting an iPhone photo, then uploading. */
+const uploading = ref<false | 'converting' | 'uploading'>(false)
 const uploadError = ref('')
 async function onUpload(e: Event) {
   const input = e.target as HTMLInputElement
@@ -287,9 +289,24 @@ async function onUpload(e: Event) {
   input.value = ''
   if (!file || !props.uploadPhoto) return
   uploadError.value = ''
-  uploading.value = true
+  let upload: File
   try {
-    const p = await props.uploadPhoto(file)
+    // iPhone photos (HEIC) become JPEGs first: most browsers can't show a HEIC.
+    if (await isHeicFile(file)) {
+      uploading.value = 'converting'
+      upload = await toJpegIfHeic(file)
+    } else {
+      upload = file
+    }
+  } catch (err) {
+    console.error('HEIC conversion failed:', err)
+    uploading.value = false
+    uploadError.value = "That iPhone photo couldn't be opened here. Try choosing it again, or share it to yourself as a JPEG first."
+    return
+  }
+  uploading.value = 'uploading'
+  try {
+    const p = await props.uploadPhoto(upload)
     emit('photo-added', p)
     update({ photo: { path: p.path, zoom: 1, x: 0.5, y: 0.5, bw: false } })
   } catch (err: any) {
@@ -321,7 +338,7 @@ const frameRect = computed(() => {
   const g = geom.value
   return props.design.wrapPhoto
     ? { x: 0, y: 0, w: g.totalW, h: g.totalH }
-    : { x: g.spineRight, y: 0, w: g.totalW - g.spineRight, h: g.totalH }
+    : { x: g.spineRight - PHOTO_ONTO_SPINE_MM, y: 0, w: g.totalW - g.spineRight + PHOTO_ONTO_SPINE_MM, h: g.totalH }
 })
 const photoFrame = computed(() => ({ w: frameRect.value.w, h: frameRect.value.h }))
 const guideLines = computed<GuideLine[]>(() => {

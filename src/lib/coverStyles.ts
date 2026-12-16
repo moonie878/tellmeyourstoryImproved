@@ -11,6 +11,7 @@ import {
   type CoverPalette, type RGB, type TextColour,
 } from './coverColours'
 import {
+  PHOTO_ONTO_SPINE_MM,
   READ_WARN, contrast, contrastRgb, dpiAt, isLightText, nameFromTitle, photoCrop, relLum,
   suggestTextColour, textColoursFor, type CoverDesign, type CoverStyle, type Crop, type TextColourInfo,
 } from './coverDesign'
@@ -158,7 +159,7 @@ async function drawClassic(c: StyleContext) {
   drawStyleBack(c, pal)
 }
 
-// ─── Framed: the photo on a card, title above ────────────────────────────────
+// ─── Framed: the photo on a card, title above, centred on the cover ──────────
 
 const MAT = 4
 
@@ -176,11 +177,11 @@ async function drawFramed(c: StyleContext) {
   if (!img) {
     // No photo chosen: words only, with the ornament.
     const blocks: Block[] = [t, gap(10), { kind: 'ornament', color: pal.rule }, ...(s ? [gap(10), s] : [])]
-    drawStack(doc, blocks, g.frontCX, g.contentTop + (safeH(g) - stackHeight(blocks)) * 0.42)
+    drawStack(doc, blocks, g.frontCX, g.contentTop + (safeH(g) - stackHeight(blocks)) / 2)
   } else {
     const cardH = img.h + 2 * MAT
     const H = stackHeight([t]) + 12 + cardH + (s ? 12 + stackHeight([s]) : 0)
-    let y = g.contentTop + (safeH(g) - H) * 0.42
+    let y = g.contentTop + (safeH(g) - H) / 2
     y = drawStack(doc, [t], g.frontCX, y) + 12
     const x = g.frontCX - img.w / 2 - MAT
     setFill(doc, pal.mat)
@@ -215,7 +216,8 @@ async function drawModern(c: StyleContext) {
   const blocks: Block[] = [fitText(doc, name, 'normal', 60, 34, maxW, 2, col.title)]
   if (d.years) blocks.push(gap(5), fitText(doc, d.years, 'italic', 18, 12, maxW, 1, col.sub))
   blocks.push(gap(10), { kind: 'rule', w: 22, color: pal.rule, lineWidth: 0.45 })
-  if (c.subtitle) blocks.push(gap(8), fitText(doc, c.subtitle, 'italic', 12.5, 10, maxW, 2, col.sub))
+  // Large enough to balance the name (16pt, down to 12 for a long one).
+  if (c.subtitle) blocks.push(gap(9), fitText(doc, c.subtitle, 'italic', 16, 12, maxW, 2, col.sub))
   const H = stackHeight(blocks)
   const top = Math.max(g.contentTop, Math.min(g.contentTop + safeH(g) * 0.3, g.contentBot - H))
   drawStack(doc, blocks, left, top, 'left')
@@ -240,7 +242,7 @@ async function drawPhoto(c: StyleContext) {
   // Plain spine and back by default; the photo can run round them.
   const frame = d.wrapPhoto
     ? { x: 0, y: 0, w: g.totalW, h: g.totalH }
-    : { x: g.spineRight, y: 0, w: g.totalW - g.spineRight, h: g.totalH }
+    : { x: g.spineRight - PHOTO_ONTO_SPINE_MM, y: 0, w: g.totalW - g.spineRight + PHOTO_ONTO_SPINE_MM, h: g.totalH }
   const top = d.textPos === 'top'
   const sw = g.safeW
   const WRAP_FEATHER_PAST_FOLD = 8 // mm
@@ -272,7 +274,8 @@ async function drawPhoto(c: StyleContext) {
       curve: PHOTO_GRADIENT.curve,
       // Wrapped: fades in across the spine to full strength just past the
       // fold, so there's no hard edge on the spine or the hinge.
-      x0: (g.spineRight + (d.wrapPhoto ? WRAP_FEATHER_PAST_FOLD : 0) - frame.x) * pxPerMm,
+      // Plain spine: the shade covers the strip on the spine too.
+      x0: d.wrapPhoto ? (g.spineRight + WRAP_FEATHER_PAST_FOLD - frame.x) * pxPerMm : 0,
       feather: d.wrapPhoto ? (g.spineRight - g.spineLeft + WRAP_FEATHER_PAST_FOLD) * pxPerMm : 0,
       height: g.totalH * PHOTO_GRADIENT.heightOfSheet * pxPerMm,
     })
