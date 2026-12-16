@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import type { StoryProject } from '../types/story'
 import { track } from '../lib/analytics'
+import { analyticsCheckoutFields } from '../lib/posthog'
 
 type SaveCurrentAnswerFn = () => Promise<void>
 
@@ -51,6 +52,8 @@ export function useStoryCheckout(
           storyType: project.value?.story_type || null,
           projectId,
           purchaseType,
+          // Analytics consent; nothing without consent.
+          ...analyticsCheckoutFields(),
         }),
       })
 

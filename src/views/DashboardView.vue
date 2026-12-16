@@ -568,6 +568,7 @@
 <script setup lang="ts">
 import { ref, onMounted, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { analyticsCheckoutFields } from '../lib/posthog'
 import { supabase } from '../lib/supabase'
 import { authHeaders } from '../lib/authHeaders'
 import { loadQuestionList, toSection } from '../lib/questionList'
@@ -1050,6 +1051,7 @@ async function startPrintOrder(story: any) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        ...analyticsCheckoutFields(), // analytics consent; nothing without consent
         userId:     user.id,
         storyId:    story.id,
         storyTitle: story.title || 'My Story',

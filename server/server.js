@@ -6,7 +6,7 @@ const { recordPurchase, mountPurchaseAdmin } = require('./purchases')
 const { mountDashboard, recordCronRun } = require('./dashboard')
 const printOrders = require('./printOrders')
 const payments = require('./payments')
-const { analyticsIdMetadata, purchaseDistinctId } = require('./analyticsId')
+const { analyticsMetadata, purchaseDistinctId } = require('./analyticsId')
 const security = require('./security')
 const writingAssist = require('./writingAssist')
 const { mountMail } = require('./mail')
@@ -252,15 +252,15 @@ async function handleCheckoutCompleted(event, session, stepFailed) {
     if (!saved) stepFailed('print order', session.id)
   }
 
-  // ── Analytics: one purchase_completed event for every kind of payment ──
+  // ── Analytics: one purchase_completed event per paid checkout ──────────
+  // Only if the checkout carried analytics consent (server/analyticsId.js).
   // distinct_id = Supabase user id, the same id the site passes to
-  // posthog.identify(), so this lands on the same person as their funnel.
-  // Gifts and tribute videos can be bought logged out → the browser's
-  // anonymous PostHog id if it was sent (server/analyticsId.js), so the
-  // order lands on the visit it came from; otherwise the email, as before.
+  // posthog.identify(), so this lands on the same person as their funnel;
+  // logged out, the browser's anonymous PostHog id. Never an email address.
+  // Nothing else here depends on it: access, the gift, the print order and
+  // the dashboard's own order figures are handled below exactly as before.
   // The uuid is fixed per session, so a retried webhook doesn't count twice.
-  const buyerEmailForTracking =
-    session.customer_details?.email || session.metadata?.buyerEmail || null
+  const trackingId = purchaseDistinctId({ userId, metadata: session.metadata })
   const kind =
     session.metadata?.product === 'tribute-video' ? 'tribute_video' : purchaseType
 
@@ -272,10 +272,12 @@ async function handleCheckoutCompleted(event, session, stepFailed) {
 
   if (amountPaid === 0) {
     console.log('Zero-value order — not tracked as a purchase:', session.id)
+  } else if (!trackingId) {
+    console.log('No analytics consent on this checkout — not sent to PostHog:', session.id)
   } else {
     await trackServerEvent({
       event: 'purchase_completed',
-      distinctId: purchaseDistinctId({ userId, metadata: session.metadata, buyerEmail: buyerEmailForTracking }),
+      distinctId: trackingId,
       uuid: uuidFrom(`stripe:${session.id}`),
       timestamp: new Date(event.created * 1000).toISOString(),
       properties: {
@@ -2655,7 +2657,7 @@ app.post('/create-checkout-session', async (req, res) => {
       // than only that image export is unlocked.
       success_url: `${FRONTEND_URL}/story/${projectId}?payment=success${purchaseType === 'bundle_hardback' ? '&plan=keepsake' : ''}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${FRONTEND_URL}/story/${projectId}?payment=cancelled`,
-      metadata: { userId, storyType: storyType || '', projectId: projectId || '', purchaseType: purchaseType || '' },
+      metadata: { ...analyticsMetadata(req.body), userId, storyType: storyType || '', projectId: projectId || '', purchaseType: purchaseType || '' },
     })
 
     res.json({ url: session.url })
@@ -2734,6 +2736,7 @@ app.post('/create-print-checkout', async (req, res) => {
       success_url: `${FRONTEND_URL}/dashboard?print=success&story=${storyId}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${FRONTEND_URL}/dashboard?print=cancelled`,
       metadata: {
+        ...analyticsMetadata(req.body),
         userId,
         storyId,
         purchaseType: 'printed_book',
@@ -2957,7 +2960,7 @@ app.post('/create-tribute-checkout', async (req, res) => {
         subject_name: subjectName,
         purchaseType: 'tribute_video',
         amount:       String(TRIBUTE_PRICE),
-        ...analyticsIdMetadata(req.body),
+        ...analyticsMetadata(req.body),
       },
     })
 
@@ -3089,7 +3092,7 @@ app.post('/create-gift-checkout', async (req, res) => {
         deliveryMode:     delivery.scheduled ? 'scheduled' : 'buyer',
         deliverAt:        delivery.scheduled ? delivery.deliverAt.toISOString() : '',
         buyerDisplayName: delivery.scheduled ? delivery.buyerDisplayName : '',
-        ...analyticsIdMetadata(req.body),
+        ...analyticsMetadata(req.body),
       },
     })
 

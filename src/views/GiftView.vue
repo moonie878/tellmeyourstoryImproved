@@ -575,7 +575,7 @@ import { useRoute } from 'vue-router'
 import { waitForPayment, type PaymentWait } from '../lib/paymentStatus'
 import { PRINTED_BOOK_FROM_PRICE, PRINT_DELIVERY_NOTE } from '../lib/printPricing'
 import { isChristmasSeason } from '../lib/christmas'
-import { anonymousAnalyticsId } from '../lib/posthog'
+import { analyticsCheckoutFields } from '../lib/posthog'
 import {
   GIFT_MESSAGE_MAX, GIFT_NAME_MAX, DELIVERY_TIMES,
   londonToday, latestDate, isFutureLondon, describeDelivery, isEmail,
@@ -932,8 +932,8 @@ async function handleGiftCheckout() {
         recipientName:   form.value.recipientName,
         giftMessage:     form.value.giftMessage,
         campaign:        campaignKey,
-        // Anonymous PostHog id, only with analytics consent; left out otherwise.
-        analyticsId:     anonymousAnalyticsId(),
+        // Analytics consent (and the anonymous PostHog id); nothing without consent.
+        ...analyticsCheckoutFields(),
         ...(scheduled ? {
           deliveryMode:     'scheduled',
           recipientEmail:   form.value.recipientEmail.trim(),

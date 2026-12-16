@@ -54,8 +54,9 @@ test('Google + UTM in capitals is not search', () => assert.equal(classifyLandin
 test('no referrer, no tags', () => assert.equal(classifyLanding(SITE + '/', ''), null))
 
 const require = createRequire(import.meta.url)
-const { cleanAnalyticsId: clean, analyticsIdMetadata, purchaseDistinctId } = require('../server/analyticsId.js')
+const { cleanAnalyticsId: clean, analyticsMetadata, purchaseDistinctId } = require('../server/analyticsId.js')
 const ID = '019b2c3d-4e5f-7a8b-9c0d-1e2f3a4b5c6d'
+const USER = '00000000-0000-4000-8000-000000000001'
 
 console.log('Server accepts only a UUID as the analytics id')
 test('PostHog anonymous id (UUIDv7) accepted', () => assert.equal(clean(ID), ID))
@@ -66,18 +67,39 @@ test('UUID with newline refused', () => assert.equal(clean(`${ID}\n`), null))
 test('missing refused', () => assert.equal(clean(undefined), null))
 test('number refused', () => assert.equal(clean(12345), null))
 test('object refused', () => assert.equal(clean({ id: 'x' }), null))
-test('checkout metadata: valid id added', () => assert.deepEqual(analyticsIdMetadata({ analyticsId: ID }), { analyticsId: ID }))
-test('checkout metadata: email adds nothing', () => assert.deepEqual(analyticsIdMetadata({ analyticsId: 'a@b.com' }), {}))
-test('checkout metadata: no id adds nothing', () => assert.deepEqual(analyticsIdMetadata({}), {}))
-test('checkout metadata: no body adds nothing', () => assert.deepEqual(analyticsIdMetadata(undefined), {}))
 
-console.log('Webhook: who the purchase is recorded against')
-test('logged-in user wins', () => assert.equal(purchaseDistinctId({ userId: 'user-1', metadata: { analyticsId: ID }, buyerEmail: 'a@b.com' }), 'user-1'))
-test('logged out with id: the anonymous id', () => assert.equal(purchaseDistinctId({ metadata: { analyticsId: ID }, buyerEmail: 'a@b.com' }), ID))
-test('logged out, no id: email, as before', () => assert.equal(purchaseDistinctId({ metadata: {}, buyerEmail: 'a@b.com' }), 'a@b.com'))
-test('logged out, bad id in metadata: email, as before', () => assert.equal(purchaseDistinctId({ metadata: { analyticsId: 'junk' }, buyerEmail: 'a@b.com' }), 'a@b.com'))
-test('no metadata at all: email, as before', () => assert.equal(purchaseDistinctId({ buyerEmail: 'a@b.com' }), 'a@b.com'))
-test('nothing: null (event skipped, as before)', () => assert.equal(purchaseDistinctId({ metadata: {} }), null))
+console.log('Checkout metadata')
+test('consent + logged out: consent and the id', () => assert.deepEqual(analyticsMetadata({ analyticsConsent: true, analyticsId: ID }), { analyticsConsent: 'yes', analyticsId: ID }))
+test('consent + logged in: consent only', () => assert.deepEqual(analyticsMetadata({ analyticsConsent: true }), { analyticsConsent: 'yes' }))
+test('no consent: nothing', () => assert.deepEqual(analyticsMetadata({}), {}))
+test('no body: nothing', () => assert.deepEqual(analyticsMetadata(undefined), {}))
+test('consent as the text "true" is not consent', () => assert.deepEqual(analyticsMetadata({ analyticsConsent: 'true' }), {}))
+test('email as id: dropped, adds nothing', () => assert.deepEqual(analyticsMetadata({ analyticsId: 'a@b.com' }), {}))
+test('consent + email as id: consent only, email dropped', () => assert.deepEqual(analyticsMetadata({ analyticsConsent: true, analyticsId: 'a@b.com' }), { analyticsConsent: 'yes' }))
+
+console.log('Webhook: sent to PostHog only with consent, never under an email')
+const meta = (body) => analyticsMetadata(body)   // what Stripe would hand back
+test('consent + logged out: sent under the anonymous id', () => assert.equal(purchaseDistinctId({ metadata: meta({ analyticsConsent: true, analyticsId: ID }) }), ID))
+test('consent + logged in: sent under the user id', () => assert.equal(purchaseDistinctId({ userId: USER, metadata: meta({ analyticsConsent: true }) }), USER))
+test('consent + logged in + an id too: the user id wins', () => assert.equal(purchaseDistinctId({ userId: USER, metadata: meta({ analyticsConsent: true, analyticsId: ID }) }), USER))
+test('no consent, logged in: not sent', () => assert.equal(purchaseDistinctId({ userId: USER, metadata: meta({}) }), null))
+test('no consent, logged out: not sent', () => assert.equal(purchaseDistinctId({ metadata: meta({}) }), null))
+test('no metadata at all (checkout from before the deploy): not sent', () => assert.equal(purchaseDistinctId({ userId: USER }), null))
+test('missing id: consent but logged out and no id: not sent', () => assert.equal(purchaseDistinctId({ metadata: meta({ analyticsConsent: true }) }), null))
+test('missing id: bad id in metadata, no consent flag: not sent', () => assert.equal(purchaseDistinctId({ metadata: { analyticsId: 'junk' } }), null))
+test('never an email: email in the id field', () => assert.equal(purchaseDistinctId({ metadata: { analyticsConsent: 'yes', analyticsId: 'a@b.com' } }), null))
+test('never an email: email as the user id', () => assert.equal(purchaseDistinctId({ userId: 'a@b.com', metadata: { analyticsConsent: 'yes' } }), null))
+test('never an email: buyer email is ignored entirely', () => assert.equal(purchaseDistinctId({ metadata: { buyerEmail: 'a@b.com' }, buyerEmail: 'a@b.com' }), null))
+
+// The webhook itself: no email can reach PostHog's distinct_id.
+console.log('Webhook code')
+const serverSrc = (await import('node:fs')).readFileSync(new URL('../server/server.js', import.meta.url), 'utf8')
+const hook = serverSrc.slice(serverSrc.indexOf('// ── Analytics: one purchase_completed'), serverSrc.indexOf('// ── Gift purchase'))
+test('purchase block found', () => assert.ok(hook.length > 200))
+test('distinct id comes only from purchaseDistinctId', () => assert.match(hook, /distinctId: trackingId,/))
+test('no email used in the purchase block', () => assert.doesNotMatch(hook.replace(/\/\/.*$/gm, ''), /email/i))
+test('skips when there is no consent', () => assert.match(hook, /else if \(!trackingId\)/))
+test('all four checkouts store consent', () => assert.equal(serverSrc.split('...analyticsMetadata(req.body)').length - 1, 4))
 
 // Dashboard: the Traffic card's Google AI / search rows, with fake PostHog replies.
 console.log('Dashboard Traffic card (fake PostHog)')

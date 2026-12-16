@@ -73,6 +73,22 @@ export function anonymousAnalyticsId(): string | undefined {
 }
 
 /**
+ * Fields for every checkout request (story, print, gift, tribute). With
+ * analytics consent: analyticsConsent: true, plus the anonymous id if not
+ * logged in. Without consent, or if anything goes wrong: nothing, and the
+ * server then doesn't send the purchase to PostHog. Never throws.
+ */
+export function analyticsCheckoutFields(): { analyticsConsent?: true; analyticsId?: string } {
+  try {
+    if (!initialised || !getConsent()?.analytics || posthog.has_opted_out_capturing()) return {}
+    const id = anonymousAnalyticsId()
+    return id ? { analyticsConsent: true, analyticsId: id } : { analyticsConsent: true }
+  } catch {
+    return {}
+  }
+}
+
+/**
  * Deletes PostHog cookies and storage left from before a "Reject". Keeps
  * PostHog's own opt-in/out flag so the opt-out sticks.
  */

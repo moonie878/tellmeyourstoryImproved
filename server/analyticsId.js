@@ -1,34 +1,51 @@
 /*
- * analyticsId.js — the browser's anonymous PostHog id on gift and tribute
- * checkouts.
+ * analyticsId.js — analytics consent and the anonymous PostHog id on checkouts.
  *
- * The site sends it (src/lib/posthog.ts: only with analytics consent, never
- * for a logged-in visitor). It's kept in the Stripe session's metadata so the
- * webhook can record a logged-out purchase against the visit it came from,
- * for the dashboard's Google AI / Google search rows.
+ * The site sends, only when the visitor accepted analytics cookies
+ * (src/lib/posthog.ts, analyticsCheckoutFields):
+ *   analyticsConsent: true
+ *   analyticsId: the browser's random PostHog id, only if not logged in
+ * Both are kept in the Stripe session's metadata. The webhook sends the
+ * purchase to PostHog only when the checkout carried that consent, and never
+ * uses an email address as the PostHog id. Stripe, our database and the
+ * dashboard's own order figures don't depend on any of this.
  *
- * Only a UUID is accepted, so no email, name or other text can get in;
- * anything else is dropped and the checkout carries on exactly as before.
+ * Only a UUID is accepted as the id, so no email, name or other text can get
+ * in; anything else is dropped and the checkout carries on exactly as before.
  */
 
 const ANALYTICS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CONSENT = 'yes'
 
 function cleanAnalyticsId(value) {
   return typeof value === 'string' && ANALYTICS_ID.test(value) ? value : null
 }
 
-/** Spread into a checkout's metadata: { analyticsId } or nothing. */
-function analyticsIdMetadata(body) {
+/**
+ * Spread into a checkout's metadata. Consent only from a real `true` (or a
+ * valid anonymous id, which the site only sends with consent); otherwise
+ * nothing is added.
+ */
+function analyticsMetadata(body) {
   const id = cleanAnalyticsId(body?.analyticsId)
-  return id ? { analyticsId: id } : {}
+  const consent = body?.analyticsConsent === true || !!id
+  return {
+    ...(consent ? { analyticsConsent: CONSENT } : {}),
+    ...(id ? { analyticsId: id } : {}),
+  }
 }
 
 /**
- * Who purchase_completed is recorded against in PostHog: the logged-in user,
- * else the anonymous id from checkout, else the buyer's email (as before).
+ * Who purchase_completed is recorded against in PostHog, or null to not send
+ * it: null without consent, else the logged-in user's id, else the anonymous
+ * id. Never an email: there is deliberately no email fallback.
  */
-function purchaseDistinctId({ userId, metadata, buyerEmail }) {
-  return userId || cleanAnalyticsId(metadata?.analyticsId) || buyerEmail || null
+function purchaseDistinctId({ userId, metadata }) {
+  const id = cleanAnalyticsId(metadata?.analyticsId)
+  const consented = metadata?.analyticsConsent === CONSENT || !!id
+  if (!consented) return null
+  if (typeof userId === 'string' && userId && !userId.includes('@')) return userId
+  return id
 }
 
-module.exports = { cleanAnalyticsId, analyticsIdMetadata, purchaseDistinctId }
+module.exports = { cleanAnalyticsId, analyticsMetadata, purchaseDistinctId }
