@@ -464,15 +464,18 @@
       :binding-label="printModalData.bindingLabel"
       :quantity="printModalData.quantity"
       :included="printModalData.included"
+      :cover-design="printModalData.coverDesign"
       @close="printModalOpen = false"
       @ordered="onOrdered"
     />
 
     <!-- Binding select modal -->
     <Transition name="fade">
-      <div v-if="bindingModalOpen && bindingModalStory" class="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <div v-if="bindingModalOpen && bindingModalStory" class="fixed inset-0 z-50 flex items-center justify-center sm:px-4">
         <div class="absolute inset-0 bg-black/50" @click="bindingModalOpen = false" />
-        <div class="relative max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white shadow-2xl">
+        <!-- Full screen on phones; a card on larger screens. -->
+        <div class="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[92vh] sm:max-w-md sm:rounded-2xl">
+          <div class="flex-1 overflow-y-auto">
 
           <div class="border-b border-stone-100 px-6 py-5">
             <h2 class="font-display text-lg font-bold text-stone-900">Check and order your book</h2>
@@ -480,31 +483,30 @@
           </div>
 
           <div class="px-6 py-5">
-            <!-- The words on the cover and title page, and optional quote pages -->
-            <div class="mb-4 space-y-4 rounded-xl border border-stone-200 p-4">
-              <div>
-                <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Title</p>
-                <p class="mt-1 text-sm font-semibold text-stone-900">{{ bindingModalStory.title || 'My Story' }}</p>
-                <ApostropheHint :title="bindingModalStory.title" @accept="acceptBookTitle" />
-              </div>
-              <div>
-                <label for="book-subtitle" class="text-xs font-semibold uppercase tracking-wide text-stone-500">Subtitle</label>
-                <input
-                  id="book-subtitle"
-                  v-model="bookSubtitle"
-                  type="text"
-                  maxlength="120"
-                  :disabled="bookNoSubtitle"
-                  class="mt-1 min-h-[44px] w-full rounded-lg border border-stone-300 px-3 text-base text-stone-900 disabled:bg-stone-50 disabled:text-stone-400"
-                  @change="rebuildBookInterior"
-                />
-                <label class="mt-2 flex min-h-[44px] items-center gap-3 text-sm text-stone-700">
-                  <input v-model="bookNoSubtitle" type="checkbox" class="h-5 w-5 accent-[#7C5C3B]" @change="rebuildBookInterior" />
-                  No subtitle
-                </label>
-                <p class="text-xs text-stone-500">Printed under the title on the cover and the title page.</p>
-              </div>
-              <label class="flex items-start gap-3 text-sm text-stone-700">
+            <CoverDesigner
+              v-if="coverDesign"
+              :design="coverDesign"
+              :title="bindingModalStory.title || 'My Story'"
+              :default-subtitle="defaultSubtitleFor(bindingModalStory.story_type)"
+              :page-count="bindingModalPageCount"
+              :binding="selectedBindingType"
+              :sheet="coverSheet"
+              :photos="coverPhotos"
+              :load-image="loadImageAsBase64"
+              :upload-photo="uploadPrintCoverPhoto"
+              @update:design="onCoverDesign"
+              @update:title="onCoverTitle"
+              @status="(st) => (coverStatus = st)"
+              @photo-added="onCoverPhotoAdded"
+            />
+            <p v-if="coverSaving === 'error'" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+              Your cover couldn't be saved just now. Check your connection; we'll try again when you continue.
+            </p>
+
+            <!-- Inside the book -->
+            <div class="my-5 border-t border-stone-100 pt-5">
+              <h3 class="font-display text-base font-bold text-stone-900">Inside the book</h3>
+              <label class="mt-3 flex items-start gap-3 text-sm text-stone-700">
                 <input v-model="bookQuotePages" type="checkbox" class="mt-0.5 h-5 w-5 accent-[#7C5C3B]" @change="rebuildBookInterior" />
                 <span>
                   Add quote pages
@@ -568,15 +570,21 @@
               </p>
             </div>
 
-            <div class="mt-5 flex gap-3">
+          </div>
+          </div>
+
+          <!-- Always in reach, however long the window -->
+          <div class="border-t border-stone-100 bg-white px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+            <p v-if="coverStatus.blocked" class="mb-2 text-center text-xs text-red-700">{{ coverStatus.message }}</p>
+            <div class="flex gap-3">
               <button
                 @click="bindingModalOpen = false"
-                class="flex-1 rounded-full border border-stone-200 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
+                class="min-h-[44px] flex-1 rounded-full border border-stone-200 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
               >Cancel</button>
               <button
                 @click="startPrintOrder(bindingModalStory)"
-                :disabled="!bindingModalPricesReady"
-                class="flex-1 rounded-full bg-[#7C5C3B] py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                :disabled="!bindingModalPricesReady || coverStatus.blocked"
+                class="min-h-[44px] flex-1 rounded-full bg-[#7C5C3B] text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
               >{{ printCreditCount > 0 ? 'Order my book' : 'Continue to payment' }}</button>
             </div>
           </div>
@@ -599,7 +607,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, nextTick, computed } from 'vue'
+import { ref, onMounted, nextTick, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '../lib/supabase'
 import { authHeaders } from '../lib/authHeaders'
@@ -610,15 +618,20 @@ import { STORY_TYPES } from '../data/storyTypes'
 import StorytellerInviteModal from '../components/story/StorytellerInviteModal.vue'
 import { isValidStoryType, takePendingStoryType } from '../lib/pendingStoryTypes'
 import { useStoryTrueBookExport, defaultSubtitleFor, type TrueBookOptions } from '../composables/useTrueBookExport'
-import { generateCoverPDF } from '../lib/generateCoverPDF'
+import { generateCoverPDF, resolveSpineMm } from '../lib/generateCoverPDF'
 import { bindingFromPodId } from '../lib/coverSpec'
-import ApostropheHint from '../components/story/ApostropheHint.vue'
+import { defaultDesign, normaliseDesign, type CoverDesign } from '../lib/coverDesign'
+import CoverDesigner, { type CoverStatus } from '../components/print/CoverDesigner.vue'
+import {
+  designForStory, fetchSavedDesign, hasSavedDesign, saveDesign, signPhoto, storyPhotos, uploadCoverPhoto,
+  type CoverPhotoOption,
+} from '../composables/useCoverDesign'
 import CoverTestPanel from '../components/dev/CoverTestPanel.vue'
 import PrintOrderModal from '../components/print/PrintOrderModal.vue'
 import { useShare } from '../composables/useShare'
 import { PRINTED_BOOK_FROM_PRICE } from '../lib/printPricing'
 import { usePhotoBookExport } from '../composables/usePhotoBookExport'
-import { refreshStoryCovers, getProjectImagesForExport } from '../lib/storyImageUrls'
+import { refreshStoryCovers, getProjectImagesForExport, extractStoragePath } from '../lib/storyImageUrls'
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -674,6 +687,8 @@ const printModalData    = ref<{
   bindingLabel: string // ← add
   quantity: number
   included: boolean
+  /** The cover design the cover PDF was made from. */
+  coverDesign: CoverDesign
 } | null>(null)
 
 const router     = useRouter()
@@ -740,20 +755,25 @@ const bindingModalPricesReady  = ref(false)
 const bindingModalPageCount    = ref<number | null>(null)
 const bindingModalInteriorBlob = ref<Blob | null>(null)
 
-// What the customer chose for the book's words in the order modal. Sent with
-// the order (Stripe metadata / print session) so the files built after
-// payment match what they priced and previewed.
-const bookSubtitle   = ref('')
-const bookNoSubtitle = ref(false)
+// What the customer chose in the order window. The cover design is saved on
+// the story (story_projects.cover_design) and the cover is made from it after
+// payment; the subtitle and quote pages also travel with the order (Stripe
+// metadata / print session) so the interior matches what they priced.
+const coverDesign  = ref<CoverDesign | null>(null)
+const coverPhotos  = ref<CoverPhotoOption[]>([])
+const coverStatus  = ref<CoverStatus>({ blocked: false, message: null, dpi: null })
+/** Lulu's cover sheet for this book and binding, for the live preview. */
+const coverSheet   = ref<{ w: number; h: number; spine: number } | null>(null)
+const coverSaving  = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
 const bookQuotePages = ref(false)
-/** The choices the cached interior was built with. */
+/** The choices (and title) the cached interior was built with. */
 let bindingModalBuiltKey = ''
 /** Bumped on every rebuild, so a slow earlier build can't land on top of a newer one. */
 let interiorBuildId = 0
 
 function currentBookOptions(): TrueBookOptions {
   return {
-    subtitle: bookNoSubtitle.value ? null : (bookSubtitle.value.trim() || null),
+    subtitle: coverDesign.value?.subtitle ?? null,
     quotePages: bookQuotePages.value,
   }
 }
@@ -768,7 +788,7 @@ function bookOptionsFromMetadata(meta: Record<string, string> | undefined, story
   }
 }
 
-const optionsKey = (o: TrueBookOptions) => JSON.stringify([o.subtitle ?? null, !!o.quotePages])
+const optionsKey = (o: TrueBookOptions, title = '') => JSON.stringify([title, o.subtitle ?? null, !!o.quotePages])
 
 const PRINT_CHOICES_KEY = (storyId: string) => `print-choices:${storyId}`
 
@@ -776,24 +796,62 @@ function rebuildBookInterior() {
   const story = bindingModalStory.value
   if (!story) return
   try {
-    localStorage.setItem(PRINT_CHOICES_KEY(story.id), JSON.stringify({
-      subtitle: bookSubtitle.value, noSubtitle: bookNoSubtitle.value, quotePages: bookQuotePages.value,
-    }))
+    localStorage.setItem(PRINT_CHOICES_KEY(story.id), JSON.stringify({ quotePages: bookQuotePages.value }))
   } catch { /* private mode: choices just aren't remembered */ }
-  if (optionsKey(currentBookOptions()) === bindingModalBuiltKey && bindingModalInteriorBlob.value) return
+  if (optionsKey(currentBookOptions(), story.title) === bindingModalBuiltKey && bindingModalInteriorBlob.value) return
   bindingModalPricesReady.value = false
   prepareInteriorForPricing(story)
 }
 
-/** "Use it" on the apostrophe hint in the order modal. */
-async function acceptBookTitle(title: string) {
+let coverSaveTimer: ReturnType<typeof setTimeout> | null = null
+let interiorTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Every change in the picker: saved shortly after, the interior rebuilt if its words changed. */
+function onCoverDesign(design: CoverDesign) {
+  const story = bindingModalStory.value
+  if (!story) return
+  const subtitleChanged = design.subtitle !== coverDesign.value?.subtitle
+  coverDesign.value = design
+  story.cover_design = design
+  coverSaving.value = 'saving'
+  if (coverSaveTimer) clearTimeout(coverSaveTimer)
+  coverSaveTimer = setTimeout(flushCoverDesign, 700)
+  if (subtitleChanged) {
+    if (interiorTimer) clearTimeout(interiorTimer)
+    interiorTimer = setTimeout(rebuildBookInterior, 600)
+  }
+}
+
+/** Saves the design now. False if it couldn't be saved. */
+async function flushCoverDesign(): Promise<boolean> {
+  if (coverSaveTimer) { clearTimeout(coverSaveTimer); coverSaveTimer = null }
+  const story = bindingModalStory.value
+  if (!story || !coverDesign.value || coverSaving.value === 'idle' || coverSaving.value === 'saved') return true
+  const ok = await saveDesign(story.id, coverDesign.value)
+  coverSaving.value = ok ? 'saved' : 'error'
+  return ok
+}
+
+/** The title, edited (or the apostrophe hint accepted) in the picker. */
+async function onCoverTitle(title: string) {
   const story = bindingModalStory.value
   if (!story) return
   const { error } = await supabase.from('story_projects').update({ title }).eq('id', story.id)
   if (error) { alert('Could not save the title. Please try again.'); return }
   story.title = title
-  bindingModalBuiltKey = ''   // the title is on the title page and running heads
-  rebuildBookInterior()
+  rebuildBookInterior()   // the title is on the title page and running heads
+}
+
+async function loadCoverPhotos(story: any) {
+  coverPhotos.value = []
+  const list = await storyPhotos(story, coverDesign.value?.photo?.path ?? null)
+  if (bindingModalStory.value?.id === story.id) coverPhotos.value = list
+}
+function onCoverPhotoAdded(p: CoverPhotoOption) {
+  coverPhotos.value = [p, ...coverPhotos.value.filter((x) => x.path !== p.path)]
+}
+function uploadPrintCoverPhoto(file: File) {
+  return uploadCoverPhoto(bindingModalStory.value.id, file)
 }
 
 // The Keepsake (£79) includes one printed hardback. The credit is how that
@@ -819,6 +877,33 @@ import { christmasPhase, PRINT_CUTOFF_LABEL } from '../lib/christmas'
 
 const bindingOptions = BINDING_CONFIGS
 
+const selectedPodId = computed(() => bindingOptions.find((b) => b.id === selectedBindingId.value)?.podId ?? POD_PACKAGE_ID)
+const selectedBindingType = computed(() => bindingFromPodId(selectedPodId.value))
+
+// Lulu's sheet for the live preview, once the page count is known.
+const coverSheetCache = new Map<string, { w: number; h: number; spine: number }>()
+watch([selectedPodId, bindingModalPageCount], async ([pod, pages]) => {
+  if (!pages) { coverSheet.value = null; return }
+  const key = `${pod}:${pages}`
+  const cached = coverSheetCache.get(key)
+  if (cached) { coverSheet.value = cached; return }
+  try {
+    const res = await fetch(`${API_BASE}/lulu-cover-dimensions`, {
+      method: 'POST',
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pod_package_id: pod, interior_page_count: pages, unit: 'mm' }),
+    })
+    if (!res.ok) return   // the picker falls back to an estimate
+    const d = await res.json()
+    const w = parseFloat(d.width), h = parseFloat(d.height)
+    if (!(w > 0 && h > 0)) return
+    const luluSpine = parseFloat(d.spine ?? d.spine_mm ?? d.spine_width ?? d.spine_width_mm ?? '0')
+    const sheet = { w, h, spine: resolveSpineMm({ totalW: w, luluSpine, pageCount: pages, bindingType: bindingFromPodId(pod) }).spine }
+    coverSheetCache.set(key, sheet)
+    if (selectedPodId.value === pod && bindingModalPageCount.value === pages) coverSheet.value = sheet
+  } catch { /* estimate */ }
+})
+
 async function handleShare() {
   const result = await share('dashboard')
   if (result === 'copied') {
@@ -838,17 +923,25 @@ function openBindingModal(story: any) {
   bindingModalInteriorBlob.value = null
   bindingModalBuiltKey = ''
 
-  bookSubtitle.value = defaultSubtitleFor(story.story_type)
-  bookNoSubtitle.value = false
+  coverSheet.value = null
+  coverSaving.value = 'idle'
+  coverStatus.value = { blocked: false, message: null, dpi: null }
   bookQuotePages.value = false
+  // A subtitle chosen before cover styles existed (batch 1) was remembered
+  // in this browser; it seeds a story that has no saved design yet.
+  let earlierSubtitle: string | null | undefined
   try {
     const saved = JSON.parse(localStorage.getItem(PRINT_CHOICES_KEY(story.id)) || 'null')
     if (saved) {
-      if (typeof saved.subtitle === 'string' && saved.subtitle.trim()) bookSubtitle.value = saved.subtitle
-      bookNoSubtitle.value = saved.noSubtitle === true
       bookQuotePages.value = saved.quotePages === true
+      if (saved.noSubtitle === true) earlierSubtitle = null
+      else if (typeof saved.subtitle === 'string' && saved.subtitle.trim()) earlierSubtitle = saved.subtitle.trim()
     }
   } catch { /* nothing remembered */ }
+  const design = designForStory(story, defaultSubtitleFor(story.story_type))
+  if (!hasSavedDesign(story) && earlierSubtitle !== undefined) design.subtitle = earlierSubtitle
+  coverDesign.value = design
+  loadCoverPhotos(story)
 
   // Generate the interior PDF immediately so we know the REAL page count
   // before showing any price. Previously, a flat price was shown here and
@@ -907,7 +1000,7 @@ async function prepareInteriorForPricing(story: any) {
     // the latest build — guards against a stale result landing late.
     if (bindingModalStory.value?.id !== story.id || buildId !== interiorBuildId) return
 
-    bindingModalBuiltKey = optionsKey(options)
+    bindingModalBuiltKey = optionsKey(options, story.title)
     bindingModalInteriorBlob.value = interiorBlob
     bindingModalPageCount.value    = actualPageCount
     bindingModalPricesReady.value  = true
@@ -1088,15 +1181,23 @@ async function loadImageAsBase64(url: string): Promise<string> {
 
 /** The book's words, as the print endpoints expect them. */
 function bookChoicesBody() {
+  const subtitle = coverDesign.value?.subtitle ?? null
   return {
-    coverSubtitle: bookSubtitle.value.trim(),
-    noSubtitle:    bookNoSubtitle.value || !bookSubtitle.value.trim(),
+    coverSubtitle: subtitle ?? '',
+    noSubtitle:    subtitle === null,
     quotePages:    bookQuotePages.value,
   }
 }
 
 // Step 1 — redirect to Stripe checkout
 async function startPrintOrder(story: any) {
+  if (coverStatus.value.blocked) return
+  // The cover is made from the saved design after payment, so it must be
+  // saved before they pay.
+  if (coverSaving.value !== 'idle' && !(await flushCoverDesign())) {
+    alert("We couldn't save your cover design. Please check your connection and try again.")
+    return
+  }
   generatingPrintId.value = story.id
   bindingModalOpen.value  = false
 
@@ -1208,8 +1309,20 @@ async function openPrintModal(story: any, sessionId: string) {
     const podId           = sessionData.metadata?.podId || POD_PACKAGE_ID
     const amountCharged   = parseInt(sessionData.metadata?.amount || '2998') / 100
     const bookOptions     = bookOptionsFromMetadata(sessionData.metadata, story)
-    const subtitle        = bookOptions.subtitle ?? null
     console.log('Session metadata:', JSON.stringify(sessionData.metadata))
+
+    // The cover design saved before payment, read fresh. A story without one
+    // prints the Original style exactly as before (and the order's own
+    // subtitle choice, for orders started before cover styles).
+    const savedDesign = await fetchSavedDesign(story.id)
+    const coverPath = story.cover_image_url ? extractStoragePath(story.cover_image_url) : null
+    const design: CoverDesign | null = savedDesign
+      ? normaliseDesign(savedDesign, defaultDesign({ title: storyTitle, subtitle: bookOptions.subtitle ?? null, photoPath: coverPath }))
+      : null
+    if (design) bookOptions.subtitle = design.subtitle
+    const subtitle = bookOptions.subtitle ?? null
+    const coverPhotoUrl = design?.photo ? await signPhoto(design.photo.path) : null
+    if (design?.photo && !coverPhotoUrl) throw new Error('The cover photo could not be opened')
 
     async function getAllImagesForExport() {
       return getProjectImagesForExport(story.id)
@@ -1225,7 +1338,7 @@ async function openPrintModal(story: any, sessionId: string) {
     if (
       bindingModalInteriorBlob.value &&
       bindingModalStory.value?.id === story.id &&
-      bindingModalBuiltKey === optionsKey(bookOptions)
+      bindingModalBuiltKey === optionsKey(bookOptions, story.title)
     ) {
       interiorBlob = bindingModalInteriorBlob.value
       actualPageCount = bindingModalPageCount.value!
@@ -1297,6 +1410,8 @@ console.log('Converted dims mm:', luluWidth, luluHeight)
       // From the package's binding segment (.CW. / .LW. / .PB.), so matte,
       // gloss, premium and standard colour all get the right layout.
       bindingType:   bindingFromPodId(podId),
+      design,
+      photoUrl:      coverPhotoUrl,
     })
 
 if (debugPdfEnabled()) {
@@ -1341,6 +1456,8 @@ if (includesPhotoBook) {
   bindingLabel:    sessionData.metadata?.binding || 'Softcover', // ← add
       quantity:        parseInt(sessionData.metadata?.quantity || '1', 10) || 1,
       included:        String(sessionId).startsWith('credit_'),
+      // Kept with the order so a reprint matches.
+      coverDesign:     design ?? defaultDesign({ title: storyTitle, subtitle, photoPath: coverPath }),
     }
     printModalOpen.value = true
 
