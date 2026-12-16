@@ -1,6 +1,7 @@
 import posthog from 'posthog-js'
 import { getCurrentUtmData } from './utm'
 import { getConsent } from './consent'
+import { landingSource } from './landingSource'
 
 const posthogToken = import.meta.env.VITE_PUBLIC_POSTHOG_TOKEN
 const posthogHost = import.meta.env.VITE_PUBLIC_POSTHOG_HOST
@@ -35,6 +36,40 @@ function registerUtm(ph: typeof posthog) {
     first_utm_content: utmData.utm_content,
     first_utm_term: utmData.utm_term,
   })
+}
+
+/**
+ * Google AI / Google search (landingSource.ts). For this visit's events only
+ * (a later direct visit isn't counted as Google), plus the person's first
+ * source, which never changes once set. Only with consent.
+ */
+function registerLanding(ph: typeof posthog) {
+  if (!landingSource) return
+  ph.register_for_session({ landing_source: landingSource })
+  ph.setPersonProperties(undefined, { first_landing_source: landingSource })
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The visitor's anonymous PostHog id, sent with gift and tribute checkouts so
+ * the server can record a logged-out purchase against the visit it came from.
+ *
+ * Only the random id PostHog made for this browser: never an email, name or
+ * account id. Undefined (and checkout carries on exactly as before) unless
+ * analytics cookies were accepted, PostHog is running and not opted out, and
+ * the visitor hasn't been identified (logged in). Never throws.
+ */
+export function anonymousAnalyticsId(): string | undefined {
+  try {
+    if (!initialised || !getConsent()?.analytics) return undefined
+    if (posthog.has_opted_out_capturing()) return undefined
+    if (posthog.get_property('$user_state') === 'identified') return undefined
+    const id = posthog.get_distinct_id()
+    return typeof id === 'string' && UUID.test(id) ? id : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -73,8 +108,11 @@ function init(persistent: boolean) {
       // Someone who rejected earlier and has now accepted: clear the old opt-out.
       if (persistent && ph.has_opted_out_capturing()) ph.opt_in_capturing()
 
-      // UTM super-properties only with consent.
-      if (persistent) registerUtm(posthog)
+      // UTM super-properties and landing source only with consent.
+      if (persistent) {
+        registerUtm(posthog)
+        registerLanding(posthog)
+      }
 
       if (import.meta.env.DEV) {
         ph.debug()
@@ -112,6 +150,7 @@ export function applyAnalyticsConsent(analytics: boolean) {
       posthog.set_config({ persistence: 'localStorage+cookie' })
       posthog.opt_in_capturing()
       registerUtm(posthog)
+      registerLanding(posthog)
       posthog.capture('$pageview')
     }
     return

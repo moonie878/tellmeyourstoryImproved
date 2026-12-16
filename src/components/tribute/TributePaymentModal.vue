@@ -78,6 +78,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { anonymousAnalyticsId } from '../../lib/posthog'
 
 const props = defineProps<{
   open: boolean
@@ -113,6 +114,8 @@ async function handleCheckout() {
         name: props.name,
         successUrl: `${window.location.origin}/tribute?payment=success`,
         cancelUrl: `${window.location.origin}/tribute?payment=cancelled`,
+        // Anonymous PostHog id, only with analytics consent; left out otherwise.
+        analyticsId: anonymousAnalyticsId(),
       }),
     })
 
