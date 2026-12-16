@@ -1,14 +1,7 @@
-import jsPDF from 'jspdf'
-import { EBGaramondRegular } from '../fonts/EBGaramond-Regular'
-import { EBGaramondItalic } from '../fonts/EBGaramond-Italic'
-import { EBGaramondBold } from '../fonts/EBGaramond-Bold'
-import { EBGaramondBoldItalic } from '../fonts/EBGaramond-BoldItalic'
 import {
   BOARD_OVERHANG,
   EDGE_ALLOWANCE,
   FLAP_W,
-  SPINE_TEXT_CLEARANCE,
-  SPINE_TEXT_MIN_PAGES,
   TRIM_H,
   TRIM_W,
   coverGeometry,
@@ -16,6 +9,14 @@ import {
   type BindingType,
   type CoverGeometry,
 } from './coverSpec'
+import { COVER_COLOURS, ORIGINAL_STYLE, type CoverPalette } from './coverColours'
+import { defaultDesign, type CoverDesign, type TextColourInfo } from './coverDesign'
+import {
+  ascMm, descMm, drawSpineText, drawStack, fitText, gap, newCoverDoc, setDraw, setFill, setTxt, stackHeight,
+  type Block,
+} from './coverDraw'
+import { canvasImageTools, type CoverImageTools } from './coverPhoto'
+import { STYLE_DRAWERS, solidWordColours, wholePhotoBlock, type StyleContext } from './coverStyles'
 
 // ─── Lulu cover layout ────────────────────────────────────────────────────────
 //
@@ -39,153 +40,47 @@ import {
 //      the front block can be centred on the board exactly.
 //
 // `npm run test:cover` generates covers and reads every position back out of
-// the PDF to prove all of the above.
+// the PDF to prove all of the above, for every style.
+//
+// STYLES: a story's saved design (src/lib/coverDesign.ts) picks the style,
+// colour, words and photo. With no design this draws the Original style on
+// cream, exactly as batch 1 did. Original is drawn below; Classic, Photo,
+// Framed and Modern live in ./coverStyles.ts. Every colour is in
+// ./coverColours.ts.
 
 export type { BindingType } from './coverSpec'
-
-const IMG_QUALITY = 0.85
-
-// ─── Type metrics ─────────────────────────────────────────────────────────────
-// EB Garamond's ascent and descent, per em, as embedded in the PDF's
-// FontDescriptor (/Ascent 1007 /Descent -298) — identical for all four styles.
-const PT = 25.4 / 72
-const FONT_ASCENT  = 1.007
-const FONT_DESCENT = 0.298
-const ascMm  = (sizePt: number) => FONT_ASCENT  * sizePt * PT
-const descMm = (sizePt: number) => FONT_DESCENT * sizePt * PT
-/** Baseline-to-baseline distance for wrapped lines. */
-const leadMm = (sizePt: number) => 1.2 * sizePt * PT
-
-// ─── Colours ──────────────────────────────────────────────────────────────────
-// One solid cream. The old background (248,244,239) was a ~3% tint, which
-// Lulu warns prints unevenly ("light tints of 20% or less are hard to
-// control") and which came out as a greyish wash.
-const C_COVER_BG  = [238, 228, 210] as const
-const C_FLAP_BG   = [230, 218, 197] as const
-const C_PRIMARY   = [38, 34, 32]    as const
-const C_SECONDARY = [92, 84, 78]    as const
-const C_MUTED     = [112, 102, 92]  as const
-const C_ACCENT    = [148, 116, 74]  as const
-const C_DIVIDER   = [196, 180, 154] as const
-const C_DARK      = [28, 25, 23]    as const
-const C_HEADER_TX = [198, 168, 130] as const
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-type RGB = readonly number[]
-type FontStyle = 'normal' | 'italic' | 'bold' | 'bolditalic'
-
-function setFill(doc: jsPDF, c: RGB) { doc.setFillColor(c[0], c[1], c[2]) }
-function setTxt(doc: jsPDF, c: RGB)  { doc.setTextColor(c[0], c[1], c[2]) }
-function setDraw(doc: jsPDF, c: RGB) { doc.setDrawColor(c[0], c[1], c[2]) }
-
-/** Ornament is 36mm wide and 2mm tall, centred on (cx, y). */
-const ORNAMENT_H = 2
-function ornament(doc: jsPDF, cx: number, y: number) {
-  setDraw(doc, C_ACCENT)
-  doc.setLineWidth(0.3)
-  doc.line(cx - 18, y, cx - 6,  y)
-  doc.line(cx + 6,  y, cx + 18, y)
-  doc.circle(cx,     y, 1.0, 'S')
-  doc.circle(cx - 4, y, 0.4, 'S')
-  doc.circle(cx + 4, y, 0.4, 'S')
-}
-
-async function compressImage(imgData: string, targetW: number, targetH: number): Promise<string> {
-  return new Promise((resolve) => {
-    const canvas = document.createElement('canvas')
-    const img    = new Image()
-    img.onload = () => {
-      const scale   = Math.min((targetW * 11.811) / img.width, (targetH * 11.811) / img.height, 1)
-      canvas.width  = Math.round(img.width  * scale)
-      canvas.height = Math.round(img.height * scale)
-      const ctx = canvas.getContext('2d')!
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      resolve(canvas.toDataURL('image/jpeg', IMG_QUALITY))
-    }
-    img.onerror = () => resolve(imgData)
-    img.src = imgData
-  })
-}
-
-// ─── Text fitting and stacking ────────────────────────────────────────────────
-
-interface TextBlock {
-  kind: 'text'
-  lines: string[]
-  size: number
-  style: FontStyle
-  color: RGB
-}
-/** The photo: square corners, no frame. */
-interface ImageBlock { kind: 'image'; data: string; w: number; h: number }
-interface OrnamentBlock { kind: 'ornament' }
-interface GapBlock { kind: 'gap'; h: number }
-type Block = TextBlock | ImageBlock | OrnamentBlock | GapBlock
-
-/**
- * Wraps `text` to `maxW`, shrinking from `size` toward `minSize` until it fits
- * in `maxLines`. At the minimum size it may run to more lines, but no line is
- * ever wider than `maxW`.
- */
-function fitText(
-  doc: jsPDF, text: string, style: FontStyle, size: number, minSize: number,
-  maxW: number, maxLines: number, color: RGB,
-): TextBlock {
-  doc.setFont('EBGaramond', style)
-  let s = size
-  for (;;) {
-    doc.setFontSize(s)
-    const lines: string[] = doc.splitTextToSize(text, maxW)
-    const fits = lines.length <= maxLines && lines.every((l) => doc.getTextWidth(l) <= maxW)
-    if (fits || s <= minSize) return { kind: 'text', lines, size: s, style, color }
-    s = Math.max(minSize, s - 0.5)
-  }
-}
-
-const gap = (h: number): GapBlock => ({ kind: 'gap', h })
-
-function blockHeight(b: Block): number {
-  switch (b.kind) {
-    case 'text':     return ascMm(b.size) + (b.lines.length - 1) * leadMm(b.size) + descMm(b.size)
-    case 'image':    return b.h
-    case 'ornament': return ORNAMENT_H
-    case 'gap':      return b.h
-  }
-}
-
-const stackHeight = (blocks: Block[]) => blocks.reduce((sum, b) => sum + blockHeight(b), 0)
-
-/** Draws the blocks top-down from `top`, each centred on `cx`. Returns the bottom. */
-function drawStack(doc: jsPDF, blocks: Block[], cx: number, top: number): number {
-  let y = top
-  for (const b of blocks) {
-    if (b.kind === 'text') {
-      doc.setFont('EBGaramond', b.style)
-      doc.setFontSize(b.size)
-      setTxt(doc, b.color)
-      b.lines.forEach((ln, i) => {
-        doc.text(ln, cx, y + ascMm(b.size) + i * leadMm(b.size), { align: 'center' })
-      })
-    } else if (b.kind === 'image') {
-      doc.addImage(b.data, 'JPEG', cx - b.w / 2, y, b.w, b.h)
-    } else if (b.kind === 'ornament') {
-      ornament(doc, cx, y + ORNAMENT_H / 2)
-    }
-    y += blockHeight(b)
-  }
-  return y
-}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface CoverOptions {
   title: string
-  /** The line under the title. Empty or null prints no subtitle. */
+  /**
+   * The line under the title. Empty or null prints no subtitle. Ignored when
+   * a design is given: the design's own subtitle is used.
+   */
   subtitle: string | null
   pageCount: number
+  /** Original style without a design: the photo above the title. */
   coverImageUrl?: string
+  /** Loads a photo URL as a data URL (no canvas tainting). */
   loadImageAsBase64?: (url: string) => Promise<string>
+  /**
+   * The story's saved cover design. Omitted or null: the Original style on
+   * cream with coverImageUrl, as before batch 2.
+   */
+  design?: CoverDesign | null
+  /** A loadable URL for design.photo.path (the caller signs it). */
+  photoUrl?: string | null
+  /** Photo processing; the browser's canvas unless a test passes its own. */
+  imageTools?: CoverImageTools
+  /** Resolution photos are drawn at: 300 for print, less for the live preview. */
+  photoDpi?: number
+  /** How the title colour reads (for the picker). */
+  onText?: (info: TextColourInfo) => void
+  /** The photo's effective resolution at its printed size (for the picker). */
+  onPhoto?: (info: { dpi: number }) => void
+  /** No geometry log (the live preview redraws often). */
+  quiet?: boolean
   /** Sheet width in mm, from Lulu /cover-dimensions. */
   luluWidth?: number
   /** Sheet height in mm, from Lulu /cover-dimensions. */
@@ -255,7 +150,7 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     totalW, luluSpine, pageCount, bindingType,
   })
 
-  if (spineSource !== 'lulu') {
+  if (spineSource !== 'lulu' && !options.quiet) {
     console.warn(
       `[generateCoverPDF] Lulu returned no spine — using ${spine.toFixed(2)}mm ` +
       `derived from the ${spineSource === 'sheet' ? 'sheet width' : 'page count'}.`,
@@ -265,7 +160,7 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   const g = coverGeometry(totalW, totalH, spine, bindingType)
 
   // Panel edges are logged so they can be checked against Lulu's template.
-  console.log(
+  if (!options.quiet) console.log(
     `Cover PDF (${bindingType}): ${g.totalW.toFixed(2)}x${g.totalH.toFixed(2)}mm · ` +
     `spine ${g.spine.toFixed(2)}mm (${spineSource}) · visible panel ${g.panelW.toFixed(2)}mm ` +
     `(page ${TRIM_W} + ${(BOARD_OVERHANG[bindingType] ?? 0).toFixed(3)}mm board) · ` +
@@ -275,47 +170,78 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     `safe band ${g.contentTop.toFixed(2)}..${g.contentBot.toFixed(2)} down`,
   )
 
-  // ── Document ───────────────────────────────────────────────────────────────
-  const doc = new jsPDF({
-    unit:        'mm',
-    format:      [g.totalW, g.totalH],
-    orientation: g.totalW > g.totalH ? 'landscape' : 'portrait',
-  })
+  // ── Design ─────────────────────────────────────────────────────────────────
+  // No design: Original on cream with the story's cover image, as batch 1.
+  // The linen dust jacket (not on sale) only has the Original layout.
+  const design: CoverDesign = options.design
+    ? { ...options.design, style: isDustJacket ? 'current' : options.design.style }
+    : defaultDesign({ title, subtitle: (subtitle ?? '').trim() || null, photoPath: coverImageUrl ? 'cover' : null })
+  const sub = (design.subtitle ?? '').trim() || null
+  const photoUrl = options.design ? (design.photo ? options.photoUrl : null) : coverImageUrl
+  const tools = options.imageTools ?? canvasImageTools(loadImageAsBase64)
+  const usesPhoto = design.style !== 'classic' && design.style !== 'modern'
 
-  doc.addFileToVFS('EBGaramond-Regular.ttf',    EBGaramondRegular)
-  doc.addFont('EBGaramond-Regular.ttf',    'EBGaramond', 'normal')
-  doc.addFileToVFS('EBGaramond-Italic.ttf',     EBGaramondItalic)
-  doc.addFont('EBGaramond-Italic.ttf',     'EBGaramond', 'italic')
-  doc.addFileToVFS('EBGaramond-Bold.ttf',       EBGaramondBold)
-  doc.addFont('EBGaramond-Bold.ttf',       'EBGaramond', 'bold')
-  doc.addFileToVFS('EBGaramond-BoldItalic.ttf', EBGaramondBoldItalic)
-  doc.addFont('EBGaramond-BoldItalic.ttf', 'EBGaramond', 'bolditalic')
+  let photo: StyleContext['photo'] = null
+  if (photoUrl && usesPhoto && (options.design || loadImageAsBase64)) {
+    try {
+      photo = { src: await tools.load(photoUrl), tools }
+    } catch (err) {
+      // A cover without its photo is better than no book.
+      console.warn('[generateCoverPDF] photo could not be loaded; drawing without it', err)
+    }
+  }
+
+  const doc = newCoverDoc(g)
+  const ctx: StyleContext = {
+    doc, g, design, title, subtitle: sub,
+    spineText: design.spineText || title,
+    pageCount,
+    photo,
+    photoDpi: options.photoDpi ?? 300,
+    onText: options.onText,
+    onPhoto: options.onPhoto,
+  }
+
+  if (design.style !== 'current') {
+    await STYLE_DRAWERS[design.style](ctx)
+    return doc.output('blob')
+  }
+
+  await drawOriginal(ctx, COVER_COLOURS[design.colour], isDustJacket)
+  return doc.output('blob')
+}
+
+// ─── Original style (batch 1) ─────────────────────────────────────────────────
+
+async function drawOriginal(c: StyleContext, pal: CoverPalette, isDustJacket: boolean) {
+  const { doc, g, title } = c
+  const col = solidWordColours(c, pal)
 
   // Background runs to the sheet edge so the wrap folds in the same colour.
-  setFill(doc, C_COVER_BG)
+  setFill(doc, pal.bg)
   doc.rect(0, 0, g.totalW, g.totalH, 'F')
 
   // ── Dust jacket flaps ──────────────────────────────────────────────────────
   if (isDustJacket) {
-    setFill(doc, C_FLAP_BG)
+    setFill(doc, ORIGINAL_STYLE.flapBg)
     doc.rect(g.edge, g.edge, FLAP_W, g.totalH - g.edge * 2, 'F')
     doc.rect(g.frontRight, g.edge, FLAP_W, g.totalH - g.edge * 2, 'F')
 
-    setDraw(doc, C_DIVIDER)
+    setDraw(doc, pal.divider)
     doc.setLineWidth(0.3)
     doc.line(g.backLeft,   g.edge, g.backLeft,   g.totalH - g.edge)
     doc.line(g.frontRight, g.edge, g.frontRight, g.totalH - g.edge)
 
     doc.setFont('EBGaramond', 'italic')
     doc.setFontSize(9)
-    setTxt(doc, C_MUTED)
+    setTxt(doc, ORIGINAL_STYLE.flapText)
     doc.text('Tell Me Your Story', g.edge + FLAP_W / 2, g.totalH / 2, {
       align: 'center', maxWidth: FLAP_W - 12,
     })
 
     doc.setFont('EBGaramond', 'normal')
     doc.setFontSize(8)
-    setTxt(doc, C_MUTED)
+    setTxt(doc, ORIGINAL_STYLE.flapText)
     doc.text('tellmeyourstory.uk', g.frontRight + FLAP_W / 2, g.totalH / 2, {
       align: 'center', maxWidth: FLAP_W - 12,
     })
@@ -334,42 +260,23 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   // Photo (square corners, no frame), title, ONE ornament, subtitle — centred
   // on the board as one block.
 
-  const sub = (subtitle ?? '').trim()
   const textBlocks: Block[] = [
-    fitText(doc, title, 'bold', 32, 20, g.safeW, 3, C_PRIMARY),
-    gap(9), { kind: 'ornament' },
-    ...(sub ? [gap(9), fitText(doc, sub, 'italic', 12.5, 10, g.safeW, 2, C_SECONDARY)] : []),
+    fitText(doc, title, 'bold', 32, 20, g.safeW, 3, col.title),
+    gap(9), { kind: 'ornament', color: pal.rule },
+    ...(c.subtitle ? [gap(9), fitText(doc, c.subtitle, 'italic', 12.5, 10, g.safeW, 2, col.sub)] : []),
   ]
   let frontBlocks: Block[] = textBlocks
 
-  if (coverImageUrl && loadImageAsBase64) {
+  if (c.photo) {
+    const PHOTO_GAP = 16
+    // The photo takes what is left, capped at 56% of the safe height.
+    const safeH = g.contentBot - g.contentTop
+    const maxIH = Math.min(safeH * 0.56, safeH - stackHeight(textBlocks) - PHOTO_GAP)
     try {
-      const rawImg = await loadImageAsBase64(coverImageUrl)
-      const img    = new Image()
-      img.src      = rawImg
-      await new Promise<void>((resolve, reject) => {
-        img.onload  = () => resolve()
-        img.onerror = reject
-      })
-
-      const PHOTO_GAP = 16
-      // The photo takes what is left, capped at 56% of the safe height.
-      const safeH = g.contentBot - g.contentTop
-      const maxIW = g.safeW
-      const maxIH = Math.min(safeH * 0.56, safeH - stackHeight(textBlocks) - PHOTO_GAP)
-
-      // img.width/height are pixels — convert to mm at 96dpi.
-      const PX_TO_MM = 0.2646
-      const naturalW = img.width  * PX_TO_MM
-      const naturalH = img.height * PX_TO_MM
-      const ratio = Math.min(maxIW / naturalW, maxIH / naturalH, 1)
-      const iw    = naturalW * ratio
-      const ih    = naturalH * ratio
-
-      const compressed = await compressImage(rawImg, iw, ih)
-      frontBlocks = [{ kind: 'image', data: compressed, w: iw, h: ih }, gap(PHOTO_GAP), ...textBlocks]
-    } catch {
-      frontBlocks = textBlocks
+      const img = await wholePhotoBlock(c, g.safeW, maxIH, true)
+      if (img) frontBlocks = [img, gap(PHOTO_GAP), ...textBlocks]
+    } catch (err) {
+      console.warn('[generateCoverPDF] photo could not be drawn; text only', err)
     }
   }
 
@@ -383,52 +290,10 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
   drawStack(doc, frontBlocks, g.frontCX, frontTop)
 
   // ── Spine ──────────────────────────────────────────────────────────────────
-
-  if (g.spine > 0) {
-    // No spine fill and no rules on the folds: the sheet background
-    // (C_COVER_BG) runs straight across, so a binding that sits a little off
-    // the folds shows no colour edge or stray line.
-
-    // Lulu: no spine text on books of 80 pages or fewer, and 3.175mm clear of
-    // each fold. The whole line height (ascent + descent) has to fit in what's
-    // left; under 6pt the spine stays blank rather than print tiny type.
-    const fitPt = (g.spine - 2 * SPINE_TEXT_CLEARANCE) / ((FONT_ASCENT + FONT_DESCENT) * PT)
-    if (pageCount >= SPINE_TEXT_MIN_PAGES && fitPt >= 6) {
-      const spineFont = Math.min(9, fitPt)
-      doc.setFont('EBGaramond', 'bold')
-      doc.setFontSize(spineFont)
-      setTxt(doc, C_PRIMARY)
-
-      // NEVER pass align:'center' together with angle:90. jsPDF applies the
-      // centring offset along X instead of along the rotated baseline, so the
-      // title slides sideways by half its own length. Positioned by hand:
-      //   x — rotated 90°, the glyphs extend `ascent` to the left of the
-      //       baseline and `descent` to the right, so the baseline sits
-      //       (ascent - descent) / 2 right of the spine centre.
-      //   y — rotated text runs upward from the anchor, so start half its
-      //       length below the board centre.
-      const maxTitleLen = g.contentBot - g.contentTop
-      let spineTitle = title
-      while (spineTitle.length > 4 && doc.getTextWidth(spineTitle) > maxTitleLen) {
-        spineTitle = spineTitle.slice(0, -1)
-      }
-      if (spineTitle !== title) {
-        spineTitle = spineTitle.trimEnd()
-        while (spineTitle.length > 1 && doc.getTextWidth(`${spineTitle}…`) > maxTitleLen) {
-          spineTitle = spineTitle.slice(0, -1).trimEnd()
-        }
-        spineTitle = `${spineTitle}…`
-      }
-
-      const titleLen = doc.getTextWidth(spineTitle)
-      doc.text(
-        spineTitle,
-        g.spineCX + (ascMm(spineFont) - descMm(spineFont)) / 2,
-        g.boardCY + titleLen / 2,
-        { angle: 90 },
-      )
-    }
-  }
+  // No spine fill and no rules on the folds: the sheet background runs
+  // straight across, so a binding that sits a little off the folds shows no
+  // colour edge or stray line. Lulu's rules for spine text: see coverDraw.ts.
+  if (g.spine > 0) drawSpineText(doc, g, c.spineText, c.pageCount, col.spine)
 
   // ── Back cover ─────────────────────────────────────────────────────────────
 
@@ -454,40 +319,38 @@ export async function generateCoverPDF(options: CoverOptions): Promise<Blob> {
     Math.min(g.backRight - g.safe, headerRight - 2) - headerCX,
   )
 
-  setFill(doc, C_DARK)
+  setFill(doc, ORIGINAL_STYLE.headerBand)
   doc.rect(0, 0, headerRight, headerBot, 'F')
 
   drawStack(doc, [
-    fitText(doc, 'TELL ME YOUR STORY', 'normal', HEADER_PT, 6, headerLabelW, 1, C_HEADER_TX),
+    fitText(doc, 'TELL ME YOUR STORY', 'normal', HEADER_PT, 6, headerLabelW, 1, ORIGINAL_STYLE.headerText),
   ], headerCX, g.boardTop + (headerVisibleH - headerTextH) / 2)
 
   const desc = 'A life told through memories, moments, and love. Created with Tell Me Your Story — capturing the stories that matter most, before they are lost.'
   const how  = 'Wherever a story was recorded aloud, a code sits beside it on the page. Scan that code with any phone camera and you will hear it told in their own voice.'
 
   const backBlocks: Block[] = [
-    gap(15), { kind: 'ornament' }, gap(7),
-    fitText(doc, `"${title}"`, 'italic', 11, 9, g.safeW, 2, C_SECONDARY),
+    gap(15), { kind: 'ornament', color: pal.rule }, gap(7),
+    fitText(doc, `"${title}"`, 'italic', 11, 9, g.safeW, 2, pal.soft),
     gap(9),
-    fitText(doc, desc, 'normal', 9, 8, Math.min(g.panelW - 32, g.safeW), 4, C_SECONDARY),
+    fitText(doc, desc, 'normal', 9, 8, Math.min(g.panelW - 32, g.safeW), 4, pal.soft),
     // How the book works — the one thing a recipient holding this for the
     // first time will not work out on their own.
     gap(12),
-    fitText(doc, 'HEAR THEM TELL IT', 'bold', 8, 6, g.safeW, 1, C_ACCENT),
+    fitText(doc, 'HEAR THEM TELL IT', 'bold', 8, 6, g.safeW, 1, pal.rule),
     gap(5),
-    fitText(doc, how, 'normal', 9, 8, Math.min(g.panelW - 36, g.safeW), 4, C_SECONDARY),
+    fitText(doc, how, 'normal', 9, 8, Math.min(g.panelW - 36, g.safeW), 4, pal.soft),
   ]
   const backEnd = drawStack(doc, backBlocks, g.backCX, Math.max(headerBot, g.contentTop))
   if (backEnd > backLimit) console.warn('[generateCoverPDF] back text runs into the footer')
 
   // Back footer — the brand line, moved here from the front.
-  setDraw(doc, C_DIVIDER)
+  setDraw(doc, pal.divider)
   doc.setLineWidth(0.2)
   doc.line(g.backLeft + g.safe, footerRuleY, g.backRight - g.safe, footerRuleY)
   drawStack(doc, [
-    fitText(doc, 'Tell Me Your Story · tellmeyourstory.uk', 'normal', FOOT_PT, 6, g.safeW, 1, C_SECONDARY),
+    fitText(doc, 'Tell Me Your Story · tellmeyourstory.uk', 'normal', FOOT_PT, 6, g.safeW, 1, pal.soft),
   ], g.backCX, footerBase - ascMm(FOOT_PT))
-
-  return doc.output('blob')
 }
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
