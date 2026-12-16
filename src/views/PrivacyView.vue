@@ -1,7 +1,7 @@
 <template>
   <LegalPageLayout
     title="Privacy Policy"
-    last-updated="8 December 2026"
+    last-updated="29 December 2026"
   >
     <h2>1. Who we are</h2>
     <p>
@@ -37,7 +37,7 @@
       <li><strong>Photographs</strong> you upload</li>
       <li>The questions answered, and when each story was added</li>
     </ul>
-    <p><strong>Purchase information.</strong> What you bought, when, how much you paid, and a reference to the payment. Card details are handled entirely by Stripe and never reach our systems.</p>
+    <p><strong>Purchase information.</strong> What you bought, when, how much you paid, and a reference to the payment. Card details are handled entirely by Stripe and never reach our systems. If you have agreed to analytics cookies, we also link your visit to what you buy, so we can see how buyers found the site: for this we store PostHog's random visit ID with your payment in Stripe, never your name or email address.</p>
     <p><strong>Delivery information.</strong> For printed books: the recipient's name and postal address.</p>
     <p><strong>Information about other people.</strong> Stories are usually told by someone other than the account holder — a parent, a grandparent, another relative. Their voice, their name, their photographs and the details of their life are personal information about them, not about you. Sections 6 and 7 explain how we treat that.</p>
     <p><strong>Gift recipients.</strong> If you ask us to email a gift to someone on a date you choose, we store their email address only to deliver the gift on that date.</p>
