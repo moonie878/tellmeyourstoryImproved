@@ -332,8 +332,56 @@ function makeOutside({ env, stripe, getLuluAccessToken }) {
     const ukOffsetMin = Math.round((new Date(todayStart.toLocaleString('en-US', { timeZone: TZ })) - new Date(todayStart.toLocaleString('en-US', { timeZone: 'UTC' }))) / MIN)
     const todayS = Math.floor((Date.UTC(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate()) - ukOffsetMin * MIN) / 1000)
     const weekS = Math.floor((Date.now() - 7 * 864e5) / 1000)
+    const monthS = Math.floor((Date.now() - 30 * 864e5) / 1000)
+
+    // Google AI vs Google search, last 30 days. landing_source is set by the
+    // site for the visit's events (src/lib/landingSource.ts), only with
+    // analytics consent. Visits = visits (sessions) that landed from it.
+    // Sign-ups and orders = people whose first such landing in the 30 days
+    // came before they signed up or paid (purchase_completed, which already
+    // leaves out £0 test orders). Its own try: if it fails, the rest of the
+    // card still shows and this part says it couldn't load.
+    const GOOGLE_ROWS = [
+      { source: 'google_ai', label: 'Google AI' },
+      { source: 'google_search', label: 'Google search' },
+    ]
+    const landed = `toString(properties.landing_source) in ('google_ai', 'google_search')`
+    const googleCompare = async () => {
+      try {
+        const [visits, people] = await Promise.all([
+          query(`select toString(properties.landing_source) as src, count(distinct toString(properties.$session_id)) as visits
+                 from events
+                 where event = '$pageview' and timestamp >= fromUnixTimestamp(${monthS}) and ${landed}
+                 group by src`),
+          query(`select src, countIf(arrayExists(t -> t >= first_at, signups)) as signed_up, sum(arrayCount(t -> t >= first_at, orders)) as ordered
+                 from (
+                   select person_id,
+                          argMinIf(toString(properties.landing_source), timestamp, ${landed}) as src,
+                          minIf(timestamp, ${landed}) as first_at,
+                          groupArrayIf(timestamp, event = 'signup_completed') as signups,
+                          groupArrayIf(timestamp, event = 'purchase_completed') as orders
+                   from events
+                   where timestamp >= fromUnixTimestamp(${monthS}) and event in ('$pageview', 'signup_completed', 'purchase_completed')
+                   group by person_id
+                   having countIf(${landed}) > 0
+                 )
+                 group by src`),
+        ])
+        const find = (rows, source) => rows.find((r) => String(r[0]) === source) || []
+        return GOOGLE_ROWS.map(({ source, label }) => ({
+          source, label,
+          visits: Number(find(visits, source)[1] || 0),
+          signups: Number(find(people, source)[1] || 0),
+          orders: Number(find(people, source)[2] || 0),
+        }))
+      } catch (err) {
+        console.error('Dashboard: Google AI / search query failed:', err.message)
+        return null
+      }
+    }
+
     try {
-      const [counts, pages, sources] = await Promise.all([
+      const [counts, pages, sources, google] = await Promise.all([
         query(`select count(distinct if(timestamp >= fromUnixTimestamp(${todayS}), person_id, null)), count(distinct person_id)
                from events where event = '$pageview' and timestamp >= fromUnixTimestamp(${weekS})`),
         query(`select properties.$pathname as path, count() as views from events
@@ -343,6 +391,7 @@ function makeOutside({ env, stripe, getLuluAccessToken }) {
                count(distinct person_id) as visitors from events
                where event = '$pageview' and timestamp >= fromUnixTimestamp(${weekS})
                group by source order by visitors desc limit 5`),
+        googleCompare(),
       ])
       // Group after cleaning paths, so /tell/<token> pages become one /tell/:id row.
       const byPath = new Map()
@@ -353,6 +402,7 @@ function makeOutside({ env, stripe, getLuluAccessToken }) {
         visitors7: Number(counts[0]?.[1] || 0),
         topPages: [...byPath].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([path, views]) => ({ path, views })),
         topSources: sources.map(([source, visitors]) => ({ source: source === '$direct' ? 'Direct' : String(source), visitors: Number(visitors) })),
+        google, // [{ source, label, visits, signups, orders }] or null if it couldn't load
       }
     } catch (err) {
       if (err.refused) return notConnected('PostHog refused the key — it needs the “Query: read” permission')
@@ -695,4 +745,4 @@ async function recordCronRun(supabaseAdmin, job, ok, error) {
   }
 }
 
-module.exports = { mountDashboard, recordCronRun, cleanPath, layer, shapeFast, shapeSlow }
+module.exports = { mountDashboard, recordCronRun, cleanPath, layer, shapeFast, shapeSlow, makeOutside }

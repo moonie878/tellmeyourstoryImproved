@@ -285,6 +285,21 @@
                   <div><p class="mid">{{ d('traffic').visitorsToday }}</p><p class="sub">visitors today</p></div>
                   <div><p class="mid">{{ d('traffic').visitors7 }}</p><p class="sub">in 7 days</p></div>
                 </div>
+                <template v-if="d('traffic').google !== undefined">
+                  <!-- The part to watch: above the fold, the card scrolls inside. -->
+                  <p class="label mt">Google AI vs search · 30 days</p>
+                  <p v-if="!d('traffic').google" class="foot tight">Couldn’t load these just now.</p>
+                  <table v-else class="gtable">
+                    <thead><tr><th scope="col"><span class="sr-only">Source</span></th><th scope="col">Visits</th><th scope="col">Sign-ups</th><th scope="col">Orders</th></tr></thead>
+                    <tbody>
+                      <tr v-for="g in d('traffic').google" :key="g.source">
+                        <th scope="row">{{ g.label }}</th>
+                        <td class="num">{{ g.visits }}</td><td class="num">{{ g.signups }}</td><td class="num">{{ g.orders }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p v-if="d('traffic').google" class="foot small tight">Visitors who accepted cookies only. Sign-ups and orders: people who first came from it in the 30 days.</p>
+                </template>
                 <p class="label mt">Top pages · 7 days</p>
                 <ul class="rows">
                   <li v-for="p in d('traffic').topPages" :key="p.path" class="row2"><span class="ellipsis">{{ p.path }}</span><span class="num">{{ p.views }}</span></li>
@@ -1023,6 +1038,11 @@ onUnmounted(() => {
 .rows li:first-child { border-top: 0; }
 .row2 { grid-template-columns: 1fr auto; }
 .row3 { grid-template-columns: auto 1fr auto; }
+
+.gtable { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 16px; }
+.gtable th, .gtable td { padding: 7px 0 7px 8px; text-align: right; border-top: 1px solid var(--line); }
+.gtable thead th { border-top: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.gtable th[scope='row'], .gtable thead th:first-child { padding-left: 0; text-align: left; font-weight: 400; white-space: nowrap; }
 
 .bars { margin-top: 6px; }
 .bars li { margin-top: 10px; }
