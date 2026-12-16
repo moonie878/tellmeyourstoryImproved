@@ -2711,6 +2711,20 @@ function printBookChoices(body) {
   return choices
 }
 
+/**
+ * The cover design sent with a print job, if it's a small plain object
+ * (src/lib/coverDesign.ts defines its shape). Anything else is dropped.
+ */
+function coverDesignSnapshot(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  try {
+    const json = JSON.stringify(value)
+    return json.length <= 8000 ? JSON.parse(json) : null
+  } catch {
+    return null
+  }
+}
+
 app.post('/create-print-checkout', async (req, res) => {
   try {
     const { userId, storyId, storyTitle, podId, pageCount } = req.body
@@ -3512,6 +3526,18 @@ app.post('/lulu-print-job', async (req, res) => {
       })
       .eq('payment_ref', externalId)
     if (orderError) console.error('Could not record sent print order:', orderError.message, externalId)
+
+    // A copy of the cover design the files were made from, so a reprint
+    // matches. Written on its own: if the column isn't there yet (SQL not
+    // run), the order still goes through.
+    const coverDesign = coverDesignSnapshot(body.cover_design)
+    if (coverDesign) {
+      const { error: designError } = await supabaseAdmin
+        .from('print_orders')
+        .update({ cover_design: coverDesign })
+        .eq('payment_ref', externalId)
+      if (designError) console.error('Could not save the cover design snapshot:', designError.message, externalId)
+    }
 
     // Mark the payment as used so it can't print a second book.
     if (isCredit) {

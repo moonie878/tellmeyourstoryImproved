@@ -149,6 +149,8 @@ const props = defineProps<{
   quantity?: number
   /** The Keepsake's included book: nothing was charged for it. */
   included?: boolean
+  /** The cover design the cover PDF was made from (kept with the order). */
+  coverDesign?: unknown
 }>()
 
 const emit = defineEmits<{ close: []; ordered: [printJobId: string] }>()
@@ -211,7 +213,8 @@ async function handleOrder() {
   props.printCost,
   props.podId || '0600X0900.FC.STD.PB.080CW444.MXX',
   props.photoBookBlob ?? null,
-  props.photoBookCoverBlob ?? null  // ← add
+  props.photoBookCoverBlob ?? null,  // ← add
+  props.coverDesign ?? null,
 )
 
   if (result.success && result.lulu_print_job_id) {

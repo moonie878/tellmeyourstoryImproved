@@ -44,6 +44,8 @@ export type StoryProject = {
   title: string
   story_type: string
   cover_image_url?: string | null
+  /** The printed cover's design (src/lib/coverDesign.ts). null = never chosen. */
+  cover_design?: unknown
   pdf_settings?: Partial<PdfSettings> | null
 }
 

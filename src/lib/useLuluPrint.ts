@@ -60,7 +60,9 @@ export function useLuluPrint() {
   _amountCharged = 0,   // kept for callers; the server records the amount now
   podPackageId = POD_PACKAGE_ID,   // ← add this, defaults to softcover
    photoBookBlob: Blob | null = null,   // ← add this
-   photoBookCoverBlob: Blob | null = null  // ← add this
+   photoBookCoverBlob: Blob | null = null,  // ← add this
+  /** The cover design the files were made from; the server keeps a copy. */
+  coverDesign: unknown = null,
 ): Promise<PrintOrderResult> {
 
     isOrdering.value  = true
@@ -148,6 +150,7 @@ if (photoBookUrl) {
             email:        shippingAddress.email,
           },
           shipping_level: shippingLevel,
+          cover_design: coverDesign,
         }),
       })
 
